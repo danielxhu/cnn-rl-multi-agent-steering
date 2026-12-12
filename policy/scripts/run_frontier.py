@@ -4,6 +4,7 @@
     python scripts/run_frontier.py --step pilot          # 3 M steps of each new arm, print speed and cost
     python scripts/run_frontier.py --step frontier --seeds 0,1,2
     python scripts/run_frontier.py --step compromise --seeds 0,1,2 --workers 30
+    python scripts/run_frontier.py --step current1b --seeds 0   # e7_map recipe in JAX, 1 B (DESIGN_JAX_E7.md)
     python scripts/run_frontier.py --step eval           # export, zero-shot suites, statistics
     python scripts/run_frontier.py --step all --dry-run  # print every command
 
@@ -21,8 +22,10 @@ Results that go into git are copied to ``policy/results/frontier/``.
 Arms (3 seeds each): ``current`` = the committed ``e7_map`` checkpoints with
 the orbit rule; ``compromise`` = ``e3_both`` flags + ``--plr on`` (torch, 50 M);
 ``frontier`` = ``jaxsim/train_ippo.py`` (1 B, params kept at 50 M / 200 M /
-500 M). All evaluated with the safety filter (margin 0.3) on
-test4, novel and crowd4-16.
+500 M); ``current1b`` (optional) = the e7_map recipe (wall map, hidden 128,
+uniform levels) in ``jaxsim/train_ippo.py --recipe e7_map``, 1 B, evaluated
+like ``current`` (orbit rule). All evaluated with the safety filter (margin
+0.3) on test4, novel and crowd4-16.
 """
 from __future__ import annotations
 
@@ -58,11 +61,15 @@ def last_steps(run: Path) -> int:
     return int(rows[-1]["agent_steps"]) if rows else 0
 
 
-def frontier_cmd(a, seed, out, steps):
+def frontier_cmd(a, seed, out, steps, recipe="frontier"):
     cmd = [sys.executable, "jaxsim/train_ippo.py", "--bank", a.root / "jaxbank" / "train.npz",
            "--val-bank", a.root / "jaxbank" / "val.npz", "--out", out, "--seed", seed,
            "--total-steps", steps, "--envs", a.envs,
            "--save-at", ",".join(str(m) for m in MILESTONES)]
+    if recipe != "frontier":
+        cmd += ["--recipe", recipe]
+        if a.wm_chunk is not None:
+            cmd += ["--wm-chunk", a.wm_chunk]
     if (out / "state.pkl").exists():
         cmd.append("--resume")
     return cmd
@@ -113,8 +120,9 @@ def step_pilot(a):
 
 def step_train(a, arm):
     print(f"== {arm}")
-    fn, steps = ((frontier_cmd, FRONTIER_STEPS) if arm == "frontier"
-                 else (compromise_cmd, COMPROMISE_STEPS))
+    fn, steps = {"frontier": (frontier_cmd, FRONTIER_STEPS),
+                 "current1b": (lambda *x: frontier_cmd(*x, recipe="e7_map"), FRONTIER_STEPS),
+                 "compromise": (compromise_cmd, COMPROMISE_STEPS)}[arm]
     for s in a.seeds.split(","):
         out = a.root / "runs" / f"{arm}_seed{s}"
         if last_steps(out) >= steps:
@@ -140,6 +148,14 @@ def step_eval(a):
                 sh([sys.executable, "jaxsim/export_ckpt.py", src, dst], a.dry_run)
             if a.dry_run or dst.exists():
                 runs[f"{tag}_seed{s}"] = ["--model", dst]
+        cur = a.root / "runs" / f"current1b_seed{s}"               # optional arm
+        for tag, src in [("current1b", cur / "params_best.npz"),
+                         ("current1b50M", cur / f"params_{MILESTONES[0]}.npz")]:
+            dst = models / f"{tag}_seed{s}" / "ckpt_best.pt"
+            if src.exists() and not dst.exists():
+                sh([sys.executable, "jaxsim/export_ckpt.py", src, dst], a.dry_run)
+            if dst.exists():
+                runs[f"{tag}_seed{s}"] = ["--model", dst, "--exit-rule", "orbit"]
     out = a.root / "zeroshot" / "runs"
     for name, args in runs.items():
         if (out / f"{name}.csv").exists():
@@ -149,6 +165,8 @@ def step_eval(a):
             "--workers", a.eval_workers], a.dry_run)
     cmp = ["e3_both:compromise", "current:compromise", "current:frontier", "compromise:frontier",
            "current:frontier50M", "frontier50M:frontier"]
+    if any(k.startswith("current1b") for k in runs):
+        cmp += ["current:current1b", "current1b:frontier", "current1b50M:current"]
     sh([sys.executable, "scripts/e7_stats.py", "--runs", out, "--out", a.root / "zeroshot",
         "--suites", SUITES, "--compare", ",".join(cmp)], a.dry_run)
     if not a.dry_run:
@@ -165,13 +183,15 @@ def step_eval(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--step", required=True,
-                    choices=["setup", "pilot", "frontier", "compromise", "eval", "all"])
+                    choices=["setup", "pilot", "frontier", "compromise", "current1b", "eval", "all"])
     ap.add_argument("--root", type=Path, default=Path("/root/autodl-tmp/frontier"))
     ap.add_argument("--seeds", default="0,1,2")
     ap.add_argument("--bank", type=int, default=50000)
     ap.add_argument("--envs", type=int, default=2048, help="frontier: parallel environments")
     ap.add_argument("--workers", type=int, default=16, help="CPU processes (banks, compromise rollouts)")
     ap.add_argument("--eval-workers", type=int, default=16)
+    ap.add_argument("--wm-chunk", type=float, default=None,
+                    help="current1b: train_ippo.py --wm-chunk (speed only; pick it from the pilot)")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     steps = ["setup", "pilot", "frontier", "compromise", "eval"] if a.step == "all" else [a.step]
@@ -180,7 +200,7 @@ def main(argv=None):
             step_setup(a)
         elif s == "pilot":
             step_pilot(a)
-        elif s in ("frontier", "compromise"):
+        elif s in ("frontier", "compromise", "current1b"):
             step_train(a, s)
         else:
             step_eval(a)

@@ -25,6 +25,12 @@ Outputs in ``--out``: ``log.csv`` per update, ``val.csv``, ``params_best.npz``
 into an ``evaluate.py`` checkpoint), ``state.pkl`` for ``--resume``.
 Observation: the simulator's 51 numbers without the goal distance (50), as
 ``env.to_policy_obs`` with ``goal_obs = "bearing"``.
+
+``--wallmap on`` (DESIGN_JAX_E7.md): the E7 wall memory of ``jaxsim/wallmap.py``
+adds the downhill (cos, sin) (52 numbers) and a multi-exit agent's bearing
+follows its locked exit, as ``env.MultiAgentEnv`` with ``wallmap = "on"``;
+``--wallmap-every`` as ``EnvConfig.wallmap_every``. The e7_map recipe
+(``--recipe e7_map``): wall map on, hidden 128, uniform levels (``--sfl-rho 0``).
 """
 from __future__ import annotations
 
@@ -79,9 +85,25 @@ def parse(argv=None):
     ap.add_argument("--val-every", type=int, default=25, help="updates")
     ap.add_argument("--save-at", default="5e7,2e8,5e8",
                     help="agent-steps at which params are also kept (params_<n>.npz)")
+    ap.add_argument("--wallmap", choices=["off", "on"], default="off")
+    ap.add_argument("--wallmap-every", type=int, default=4)
+    ap.add_argument("--wm-chunk", type=float, default=0.05,
+                    help="wall map: share of the E x N agents per vmapped batch of height-field "
+                         "work (speed only, results are exact); see jaxsim/wallmap.py")
+    ap.add_argument("--recipe", choices=["frontier", "e7_map"], default="frontier",
+                    help="e7_map: --wallmap on --hidden 128 --sfl-rho 0 unless given")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--f64", action="store_true", help="debug: float64 everywhere")
-    return ap.parse_args(argv)
+    a = ap.parse_args(argv)
+    if a.recipe == "e7_map":
+        given = set(argv if argv is not None else sys.argv[1:])
+        if "--wallmap" not in given:
+            a.wallmap = "on"
+        if "--hidden" not in given:
+            a.hidden = 128
+        if "--sfl-rho" not in given:
+            a.sfl_rho = 0.0
+    return a
 
 
 def load_bank(path, jnp, dtype):
@@ -102,6 +124,7 @@ class Carry(NamedTuple):
     h: object          # ((E*N, H), (E*N, H))
     first: object      # (E, N)
     ret: object        # (E, N) running discounted return (reward scaler)
+    wm: object = None  # batched jaxsim.wallmap.WM (--wallmap on); obs is then (E, N, 52)
 
 
 def main(argv=None):
@@ -124,7 +147,13 @@ def main(argv=None):
     L = int(bank["valid"].shape[0])
     N = int(bank["valid"].shape[1])
     E, T, H = a.envs, a.T, a.hidden
-    D = 50
+    WM_ON = a.wallmap == "on"
+    D = 52 if WM_ON else 50
+    if WM_ON:
+        from jaxsim import wallmap as JW
+        WP = JW.wm_params(cfg, a.wallmap_every, "enclosed")
+        cap = max(16, int(a.wm_chunk * E * N))
+        v_wm_reset = jax.vmap(lambda lv, st: JW.reset(WP, lv, st))
     a.out.mkdir(parents=True, exist_ok=True)
 
     take = lambda b, i: jax.tree.map(lambda x: x[i], b)          # noqa: E731
@@ -132,8 +161,15 @@ def main(argv=None):
     v_obs = jax.vmap(lambda lv, st: J.observe(P, lv, st))
     v_step = jax.vmap(lambda lv, st, act, g: J.step(P, lv, st, act, g), (0, 0, 0, None))
 
-    def pobs(o51):
-        return jnp.delete(o51, GOAL_DIST_COL, axis=-1)
+    def pobs(o):
+        """Stored observation -> policy input: drop the goal distance, or (wall
+        map) nothing, the stored observation already is the 52 numbers."""
+        return o if WM_ON else jnp.delete(o, GOAL_DIST_COL, axis=-1)
+
+    def wm_obs(lvb, st, wm, o51, chunk):
+        """(wm, (E, N, 52)) from the simulator's observation."""
+        wm, o, _ = JW.observe(WP, lvb, st, wm, jnp.delete(o51, GOAL_DIST_COL, axis=-1), chunk)
+        return wm, o
 
     # ------------------------------------------------------------- acting
     def act(params, obs51, h, first, key, det):
@@ -162,13 +198,19 @@ def main(argv=None):
         st = jax.tree.map(lambda x, y: jnp.where(env_done.reshape((-1,) + (1,) * (x.ndim - 1)), x, y),
                           rst, st)
         obs = jnp.where(env_done[:, None, None], v_obs(nlv, rst), obs)
+        wm = c.wm
+        if WM_ON:
+            # the memory of a finished scene is dropped; one observe serves both cases
+            wm = jax.tree.map(lambda x, y: jnp.where(env_done.reshape((-1,) + (1,) * (x.ndim - 1)),
+                                                     x, y), v_wm_reset(nlv, rst), wm)
+            wm, obs = wm_obs(nlv, st, wm, obs, cap)          # nlv: the old level where not done
         first = jnp.broadcast_to(env_done[:, None], (E, N))
         ret = c.ret * a.gamma + rew
         out = dict(obs=c.obs, first=c.first, alive=alive, action=a_.reshape(E, N, 2),
                    logp=logp.reshape(E, N), value=v.reshape(E, N), reward=rew,
                    terminal=terminal, ret=ret)
         ret = jnp.where(terminal, 0.0, ret)
-        return Carry(nidx, st, obs, h, first, ret), (out, newly)
+        return Carry(nidx, st, obs, h, first, ret, wm), (out, newly)
 
     @jax.jit
     def rollout(params, probs, c: Carry, key):
@@ -262,15 +304,21 @@ def main(argv=None):
         lv = take(lvb, idx)
         st = v_reset(lv)
         obs = v_obs(lv, st)
+        wm = None
+        if WM_ON:
+            wm, obs = wm_obs(lv, st, v_wm_reset(lv, st), obs, cap)
         h = net.initial_state(K * N, H)
         first = jnp.ones((K, N), bool)
 
         def f(c, k):
-            st, obs, h, first = c
+            st, obs, h, first, wm = c
             a_, _, _, h = act(params, obs, h, first, k, det)
             st, obs, _ = v_step(lv, st, net.actions_to_sim(a_).reshape(K, N, 2), gbank)
-            return (st, obs, h, jnp.zeros_like(first)), None
-        (st, _, _, _), _ = jax.lax.scan(f, (st, obs, h, first), jax.random.split(key, P.max_steps))
+            if WM_ON:
+                wm, obs = wm_obs(lv, st, wm, obs, cap)
+            return (st, obs, h, jnp.zeros_like(first), wm), None
+        (st, _, _, _, _), _ = jax.lax.scan(f, (st, obs, h, first, wm),
+                                           jax.random.split(key, P.max_steps))
         return st.outcome, lv["valid"]
 
     run_train = jax.jit(lambda p, idx, k: run_levels(p, bank, geo, idx, k, False))
@@ -321,8 +369,12 @@ def main(argv=None):
         idx = sample_levels(k1, probs, E)
         lv = take(bank, idx)
         st = v_reset(lv)
-        carry = Carry(idx, st, v_obs(lv, st), net.initial_state(E * N, H),
-                      jnp.ones((E, N), bool), jnp.zeros((E, N), dt))
+        obs0, wm0 = v_obs(lv, st), None
+        if WM_ON:
+            wm0, obs0 = jax.jit(lambda lv, st, o: wm_obs(lv, st, v_wm_reset(lv, st), o, cap))(
+                lv, st, obs0)
+        carry = Carry(idx, st, obs0, net.initial_state(E * N, H),
+                      jnp.ones((E, N), bool), jnp.zeros((E, N), dt), wm0)
         it, steps, best = 0, 0.0, -1.0
         sc_mean, sc_var, sc_count = 0.0, 1.0, 1e-4
         saved = set()
@@ -400,8 +452,10 @@ def main(argv=None):
                     save_params(params, f"params_{int(s_):d}.npz")
                     saved.add(s_)
             save_state()
+            ms = jax.devices()[0].memory_stats() or {}
+            mem = f"  peak GPU {ms['peak_bytes_in_use'] / 2**30:.1f} GB" if "peak_bytes_in_use" in ms else ""
             print(f"update {it}  {steps:.3g} steps  {n_alive / el:.0f} steps/s  "
-                  f"val success {v['success_rate']:.3f} (best {best:.3f})", flush=True)
+                  f"val success {v['success_rate']:.3f} (best {best:.3f}){mem}", flush=True)
     logf.close()
 
 
