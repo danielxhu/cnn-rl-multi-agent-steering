@@ -191,11 +191,17 @@ PILOT=1 bash scripts/hyper/submit_current1b.sh     # 20 M steps, 2 h limit: spee
 bash scripts/hyper/submit_current1b.sh             # 3 seeds x 1 B (array 0-2), then eval
 ```
 
-The pilot log (`/scratch/$USER/frontier/logs/cur1b_pilot_<job>.out`) prints
-`steps/s` and `peak GPU … GB` at every validation; `runs/pilot_current1b/
-log.csv` has `agent_steps_per_s` per update. A 1 B run takes
-1e9 / (steps/s) seconds; the train job asks for 2 days and resumes when
-resubmitted (`CHAIN` = 4 chained 12 h jobs per seed by default). One seed first: `SEEDS=0 bash scripts/hyper/submit_current1b.sh`.
+The pilot log (`/scratch/$USER/frontier/logs/cur1b_pilot_<job>.out`) first
+prints the benchmark for chunks 0.02 / 0.05 / 0.1 / 0.25, then `steps/s` and
+`peak GPU … GB` at every validation (`runs/pilot_current1b/log.csv` has
+`agent_steps_per_s` per update). Take the fastest chunk:
+`WM_CHUNK=<best> bash scripts/hyper/submit_current1b.sh` (default 0.05). A
+1 B run takes 1e9 / (steps/s) seconds; training is `CHAIN` = 4 chained 12 h
+GPU jobs per seed (each resumes from `state.pkl`; raise `CHAIN` if the pilot
+says > 48 h). One seed first: `SEEDS=0 bash scripts/hyper/submit_current1b.sh`.
+The eval job reruns `run_frontier.py --step eval`, which skips suites
+already evaluated and adds `current1b` / `current1b50M` (orbit rule) and
+their comparisons; it expects the frontier and compromise runs to exist.
 Without Slurm (one GPU, `jaxgpu` env):
 
 ```bash
