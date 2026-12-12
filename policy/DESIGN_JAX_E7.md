@@ -124,14 +124,26 @@ on 100 random masks, equal reach and values to float32 rounding (8e-6).
 
 ### 3.1 Export and evaluation
 
-A Mac sanity run (`--recipe e7_map`, 2 k-level bank, 64 envs): training
-success 0.02 → 0.27 and validation success 0.354 (256 levels, deterministic)
-after 0.29 M agent-steps. `export_ckpt.py` turned `params_last.npz` into a
+A first Mac sanity run (`--recipe e7_map`, 2 k-level bank, 64 envs, first
+version of the refresh): validation success 0.354 (256 levels,
+deterministic) after 0.29 M agent-steps. `export_ckpt.py` turned `params_last.npz` into a
 `wallmap = "on"` checkpoint; `scripts/zeroshot_eval.py --exit-rule orbit
 --shield 0.3` ran it on 100 test4 / 100 novel scenes (success 0.925 / 0.568)
 and `evaluate.py --exit-rule orbit --odo-noise low` on crowd4, both through
 the numpy `WallMemory`. `--resume` with the memory in the carry works.
-SANITY2
+
+Final sanity run (staged refresh, `--wm-chunk 0.05`, same bank, 64 envs,
+~2,000 agent-steps/s on the Mac): validation success 0.443 / 0.543 / 0.608
+at 0.5 / 1.0 / 1.5 M agent-steps. Its `params_best.npz`, exported, on the
+same 400 test4 scenes (deterministic, enclosed rule, no filter):
+
+| simulator + wall memory | test4 success (400 scenes) |
+|---|---|
+| CPU `sim/` + numpy `WallMemory` (`zeroshot_eval.py`) | 0.718 |
+| JAX `jaxsim.sim` + `jaxsim/wallmap.py` (float32) | 0.713 |
+
+So the trained policy behaves the same on both stacks (within 1 point, as
+DESIGN_FRONTIER §2 required for the frontier arm).
 
 
 ## 4. Speed and memory
