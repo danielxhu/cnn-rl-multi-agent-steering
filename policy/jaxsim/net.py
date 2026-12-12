@@ -26,12 +26,13 @@ BODIES = ("actor_body", "critic_body")
 def _orth(key, shape, gain):
     """Orthogonal (rows or columns) like ``torch.nn.init.orthogonal_``."""
     rows, cols = shape
-    a = jax.random.normal(key, (max(rows, cols), min(rows, cols)))
-    q, r = jnp.linalg.qr(a)
-    q = q * jnp.sign(jnp.diag(r))
+    a = np.asarray(jax.random.normal(key, (max(rows, cols), min(rows, cols))), np.float64)
+    # QR on the host: cuSolver fails on Blackwell GPUs (HyPER RTX PRO 6000) with jax 0.7.2
+    q, r = np.linalg.qr(a)
+    q = q * np.sign(np.diag(r))
     if rows < cols:
         q = q.T
-    return gain * q[:rows, :cols]
+    return jnp.asarray(gain * q[:rows, :cols], jnp.float32)
 
 
 def init(key, in_dim: int, hidden: int, log_std_init: float = -0.5) -> dict:
