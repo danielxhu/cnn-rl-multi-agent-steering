@@ -135,6 +135,8 @@ def step_train(a, arm):
                  "current1b": (lambda *x: frontier_cmd(*x, recipe="e7_map"), FRONTIER_STEPS),
                  "e7_complete": (lambda *x: frontier_cmd(*x, recipe="e7_complete"), FRONTIER_STEPS),
                  "compromise": (compromise_cmd, COMPROMISE_STEPS)}[arm]
+    if a.total_steps is not None and arm != "compromise":
+        steps = int(a.total_steps)
     for s in a.seeds.split(","):
         out = a.root / "runs" / f"{arm}_seed{s}"
         if last_steps(out) >= steps:
@@ -217,6 +219,9 @@ def main(argv=None):
     ap.add_argument("--eval-workers", type=int, default=16)
     ap.add_argument("--wm-chunk", type=float, default=None,
                     help="current1b: train_ippo.py --wm-chunk (speed only; pick it from the pilot)")
+    ap.add_argument("--total-steps", type=float, default=None,
+                    help="JAX arms: agent-steps per seed instead of 1e9 (fix it before the first link: "
+                         "the learning rate anneals over it)")
     ap.add_argument("--eval-variant", choices=["filter", "est_ema"], default="filter",
                     help="eval: filter 0.3 as is, or filter 0.3 + est_ema for every arm")
     ap.add_argument("--dry-run", action="store_true")

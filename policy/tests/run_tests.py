@@ -2084,6 +2084,42 @@ def test_shield_in_the_training_env():
 
 
 @test
+def test_shield_agent_motion():
+    """shield.py agent_motion (DESIGN_E7_COMPLETE.md §2): "none" by default and
+    for old configs; est_ema in the training env and from a trained config;
+    a crowd with walls: est_ema keeps agents off the walls (split levels)."""
+    from evaluate import trained_motion
+    from policyconfig import RunConfig
+    from shield import Shield
+    assert EnvConfig().shield_motion == "none"
+    d = RunConfig.make("gru", 0).to_dict()
+    d["env"].pop("shield_motion")
+    assert RunConfig.from_dict(d).env.shield_motion == "none"
+    on = RunConfig.make("gru", 0).to_dict()
+    on["env"].update(shield=0.3, shield_motion="est_ema")
+    assert trained_motion(RunConfig.from_dict(on)) == "est_ema"
+    try:
+        Shield(None, Config(), 0.3, agent_motion="est_ema", agents=False)
+        raise AssertionError("agent_motion without agents accepted")
+    except ValueError:
+        pass
+    for motion in ("none", "est_ema"):
+        ec = EnvConfig(layouts=("corridor", "doorway"), agents=(8, 8), shield=0.3, shield_motion=motion)
+        e = envmod.MultiAgentEnv(ec, Config(), np.random.default_rng(3))
+        assert e.shield.motion == motion
+        e.reset()
+        rng = np.random.default_rng(4)
+        statics = edits = 0
+        for _ in range(300):
+            sim, was = e.sim, e.sim.active.copy()
+            e.step(rng.normal(0, 1, (e.S, 2)) + [0, 1])
+            for i in np.flatnonzero(was & (np.array(sim.outcome) == "collision")):
+                statics += bool(sim._hits_static(i))
+            edits = e.shield.n_mod
+        assert statics == 0 and edits > 0, (motion, statics, edits)
+
+
+@test
 def test_plr_sampler_bank_and_training():
     """plr.py (DESIGN_FRONTIER.md §3): off by default; bank levels are fixed;
     the sampler favours high scores and stale levels; a PLR run records level

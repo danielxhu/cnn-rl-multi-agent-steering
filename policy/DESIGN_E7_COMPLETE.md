@@ -89,6 +89,44 @@ SFL scoring run with the filter, as `evaluate.trained_shield` does for torch.
 policy in `Shield(0.3, agent_motion="est_ema")` without any flag. Checked on
 a Mac smoke run: the exported controller is `gru+shield0.3+est_ema`, visit 2.
 
+### 2.3 Rule change: separate clearance levels for agent points (13 Dec)
+
+Found while testing training with the filter. The 25 Nov filter has one
+point set and two levels: keep `R + 0.3`, else `R + 0.05`, and an agent
+already closer than `R + 0.05` to *any* point only must not get closer. With
+est_ema, a neighbour's ring points (radius R round its estimated centre)
+often lie within `R + 0.05` of the agent, which then drops to "not closer"
+for **all** points, walls included, and can be let into a wall.
+
+| JAX, 256 training levels, goal-biased random actions, 300 steps (1,246 agents) | goal | static crash | agent crash |
+|---|---|---|---|
+| no filter | 275 | 709 | 262 |
+| filter, rays only (`none`) | 816 | **0** | 392 |
+| filter + est_ema, joint levels (DESIGN_SHIELD §4 rule) | 853 | **35** | 318 |
+| filter + est_ema, split levels (now) | **865** | **0** | 340 |
+
+The numpy evaluation in DESIGN_SHIELD §4 shows the same effect, small with a
+trained policy: static crashes 0.00 % (rays) vs 0.01–0.03 % (est / est_ema).
+With the near-random policy of early training it is 2.8 % of agents, so it
+matters for training with the filter.
+
+Now (numpy and JAX, `agent_motion` ≠ `none` only): the static points (wall and
+obstacle hits, joining points) and the agent points (agent ray hits + rings)
+are two sets, each with its own levels (`R + 0.3` / `R + 0.05`, or "not
+closer" when the agent is already inside that set's `R + 0.05`); a step must
+satisfy both. `agent_motion = "none"` is unchanged (one set), so every
+earlier result stands. `scripts/agent_predict_test.py` keeps the old joint
+rule. Effect on a trained policy
+(e7_map seed 0, orbit rule, filter 0.3 + est_ema, numpy, 1000 scenes each):
+
+| | test4 success / agent / static crash (%) | crowd16 success / agent / static crash (%) |
+|---|---|---|
+| joint levels (`agent_predict_test.py`) | 99.02 / 0.15 / 0.03 | 97.92 / 1.03 / 0.05 |
+| split levels (`shield.py` now) | **99.05** / 0.15 / **0.00** | **97.94** / 1.03 / **0.00** |
+
+The wall crashes go and nothing else moves. (Seed 0 alone is better than the
+3-seed means of DESIGN_SHIELD §4.)
+
 ## 3. Port check (Mac CPU)
 
 `jaxsim/port_check.py --wallmap --visit 2 --shield 0.3 --shield-motion
@@ -99,11 +137,89 @@ Per active agent-step: downhill and bearing columns (as DESIGN_JAX_E7 §3),
 the filtered action (mismatch > 1e-6) and the edited flag. Both sides then
 step with the numpy filtered action.
 
-PORT_TABLE
+| scenes | exit rule | precision | agent-steps | downhill / bearing mismatches | filter edits numpy / JAX | filter action / flag mismatches | exit switches numpy / JAX |
+|---|---|---|---|---|---|---|---|
+| training 300 | enclosed | float64 | 65,452 | **0 / 0** | 670 / 670 | **0 / 0** (worst 1e-15) | 0 / 0 |
+| crowd8 300 (8 agents) | enclosed | float64 | 92,507 | **0 / 0** | 1,264 / 1,264 | **0 / 0** | 0 / 0 |
+| novel 500 | orbit | float64 | 185,318 | 2 (0.001 %) / 0 | 2,188 / 2,188 | **0 / 0** | **393 / 393** |
+| training 300 | enclosed | float32 | 63,814 | 79 (0.12 %) / 0 | 759 / 759 | 8 (0.013 %) / 0 | 0 / 0 |
+
+(The joint-level rule of §2.3 gave the same counts before the change; the
+split changes nothing on these runs, as no agent here was inside a ring and
+near a wall at once.)
+
+The filter port is exact in float64: same edited agent-steps, same actions to
+1e-15, on scenes with up to 8 agents where est_ema matters (crowd8: 1.4 % of
+agent-steps edited). The two float64 downhill mismatches on novel come from
+the visit cost: no raster difference, field values that differ by 7.6e-6
+between the codes (both float32 fields) and, with the integer visit costs
+added, become a near-tie in the steepest-descent choice. The float32 rows are
+the frame-face raster cells and descent near-ties of DESIGN_JAX_E7 §3 (in all
+listed cases the differing raster cells are all on the frame faces), plus 8
+filter actions (0.013 %) where a candidate's clearance sits within float32
+rounding of `R + margin` (e.g. turn −1.0 vs −0.8 at the same speed). Neither
+is a port bug; evaluation always runs numpy.
 
 ## 4. Speed (Mac CPU) and GPU-hour estimate
 
-SPEED_TABLE
+`jaxsim/bench_wm.py --complete`: E envs × 8 agents, goal-biased random
+actions, no network; e7_map's environment (wall map) against e7_complete's
+(wall map + visit cost + filter with est_ema). Mac CPU, float32, idle:
+
+| envs | environment | chunk | agent-steps/s | ms per env-step |
+|---|---|---|---|---|
+| 2048 | simulator only | – | 167,091 | 38 |
+| 2048 | e7_map (wall map) | 0.02 | 4,497 | 1,412 |
+| 2048 | **e7_complete** | 0.02 | **3,305** | 2,323 |
+| 256 | e7_map | 0.05 | 2,411 | 333 |
+| 256 | e7_complete | 0.05 | 1,925 | 469 |
+
+(256 envs: measured with two port checks running; same load for both rows.)
+
+**Slowdown: 1.36× per agent-step at 2048 envs** (1.25× at 256). Per env-step
+it is 1.6×, but the filter keeps more agents alive (fewer crashes), and the
+cost of training is per agent-step. The filter (804 points × 45 swept
+segments per agent, no loops) costs about 0.65× the wall map on the CPU; on a
+GPU it is dense elementwise work and should cost relatively less than the
+wall map's while-loops. With the network and PPO update (`train_ippo.py`, 64
+envs, SFL on) the Mac trains e7_complete at ~3,000–3,600 agent-steps/s.
+
+**GPU estimate** (not measured; the pilot measures it). Known: the frontier
+arm (simulator + SFL, no wall map) ran 1 B in 43 min on the GPU at ~445 k
+agent-steps/s (`results/frontier/train/frontier_seed*/log.csv`), 2.7× the
+Mac's simulator-only bench. If the wall map kept its Mac cost ratio (37×
+the simulator), e7_map would run ~12 k/s and e7_complete ~8.8 k/s on the
+GPU: **~32 h per seed, ~95 GPU-h for 3 seeds** (worst case). If the GPU
+handles the wall map 3–5× better than that ratio (likely for the dense
+dilations and scans), 27–45 k/s: **6–10 h per seed, 20–30 GPU-h**. The chain
+is sized for the worst case with margin: 8 × 12 h links (96 h) per seed;
+links after a finished seed exit at once and cost nothing. Eval: ~0.5–0.8 s
+per scene in numpy with the filter + est_ema (crowd16 the slowest); 13 arms ×
+3 seeds × 5,506 scenes ≈ 30–60 core-hours, ~1–2 h on 32 cores per variant.
+
+If the pilot shows < 3 k agent-steps/s (1 B > 96 h): `STEPS=5e8` (set before
+the first link; the learning rate anneals over it) or `CHAIN=12`.
+
+## 4.1 Mac sanity run (13 Dec)
+
+`train_ippo.py --recipe e7_complete --envs 64 --total-steps 3e6`
+(2,000-level bank, 256-level val bank, SFL candidates 256 / buffer 128),
+~3,300 agent-steps/s, 15 min. JAX validation success (deterministic, with
+the filter): 0.85 at 0.24 M, 0.87 at 0.5 M, 0.92 at 1.7 M, 0.95 at 2.9 M;
+`shield_edit_rate` 0.22 at the first update → 0.17 at the tenth. Exported
+(`export_ckpt.py`: visit 2, shield 0.3, est_ema picked up from `args.json`)
+and run by the numpy stack (`zeroshot_eval.py --exit-rule orbit`, no filter
+flag: as trained), first 200 scenes:
+
+| suite | success | agent crash | static crash | timeout | loop |
+|---|---|---|---|---|---|
+| test4 | 96.75 | 3.25 | 0.00 | 0.00 | 1.38 |
+| crowd16 | 92.59 | 7.41 | 0.00 | 0.00 | 2.32 |
+
+After only 3 M steps it is already near e7_map + filter (97.2 on test4); the
+remaining failures are agent crashes, which longer training should lower. No
+wall crashes anywhere, as the filter promises. `--resume` with the filter
+state in the carry: checked (smoke run, resumed from update 2).
 
 ## 5. Launch on HyPER (16 Dec)
 

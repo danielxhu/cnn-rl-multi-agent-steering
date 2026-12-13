@@ -10,7 +10,7 @@
 #   AFTER=123:456 bash scripts/hyper/submit_e7_complete.sh  # eval also waits for these jobs (frontier chains)
 #   EVAL_ONLY=1 bash scripts/hyper/submit_e7_complete.sh  # only eval + copy (e.g. after a fix)
 #   DRY=1 bash scripts/hyper/submit_e7_complete.sh        # print the sbatch commands, submit nothing
-# Knobs: CHAIN (12 h training links per seed, default 8 = 96 h budget; links after a finished seed
+# Knobs: STEPS (agent-steps per seed, default 1e9; set before the first link), CHAIN (12 h training links per seed, default 8 = 96 h budget; links after a finished seed
 # exit at once), WM_CHUNK (from the pilot's bench lines, default 0.05), EVAL_CHAIN (12 h eval links,
 # default 2), EVAL_BOTH=1 (also the plain filter variant into zeroshot/).
 # Every job resumes (train: state.pkl; eval: skips finished CSVs), so rerunning this script after a
@@ -23,6 +23,7 @@ SEEDS=${SEEDS:-0-2}
 CHAIN=${CHAIN:-8}
 EVAL_CHAIN=${EVAL_CHAIN:-2}
 WM_CHUNK=${WM_CHUNK:-0.05}
+STEPS=${STEPS:-1e9}              # agent-steps per seed; lower only if the pilot is very slow
 SEED_LIST=$(python3 -c "import sys; a,_,b=sys.argv[1].partition('-'); print(','.join(map(str,range(int(a),int(b or a)+1))))" "$SEEDS")
 [ -n "${DRY:-}" ] || mkdir -p "$LOGS"
 cd "$(dirname "$0")/../.."          # policy/
@@ -57,7 +58,7 @@ if [ -z "${EVAL_ONLY:-}" ]; then
   for k in $(seq 1 "$CHAIN"); do
     train=$(submit "${COMMON[@]}" --job-name=e7c_train "${GPU[@]}" --time=12:00:00 ${dep[@]+"${dep[@]}"} \
       --array=$SEEDS --output=$LOGS/%x_%a_%j.out \
-      --wrap="$PRE_JAX; $DRV --step e7_complete --wm-chunk $WM_CHUNK --seeds \$SLURM_ARRAY_TASK_ID")
+      --wrap="$PRE_JAX; $DRV --step e7_complete --total-steps $STEPS --wm-chunk $WM_CHUNK --seeds \$SLURM_ARRAY_TASK_ID")
     dep=(--dependency=afterany:$train)
   done
 fi
