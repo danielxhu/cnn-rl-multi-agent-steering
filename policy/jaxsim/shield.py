@@ -23,7 +23,9 @@ interior points of every joining segment between adjacent hits closer than
 blobs of adjacent agent hits, centre pushed R along the rays, velocity from
 the nearest blob of the previous step within ``GATE``, EMA 0.5, clamped to
 ``max_speed``). Up to ``n_sectors`` blobs per agent, so no blob is ever
-dropped. Same order of operations as the numpy code (sequential blob sums,
+dropped. With ``agent_motion`` the static points and the agent points (hits +
+rings) have their own clearance levels (``Shield.points``, DESIGN_E7_COMPLETE
+§2.3); with ``none`` all points form one set, as the 25 Nov filter. Same order of operations as the numpy code (sequential blob sums,
 first-minimum candidate choice), so float64 reproduces it to rounding
 (``port_check.py --shield``).
 """
@@ -105,12 +107,12 @@ def _rays(SP, p, h, o, k):
     return r, r < 1.0 - 1e-6, q, dirs
 
 
-def sensed(SP, p, h, o):
-    """``Shield.sensed`` -> (points (M, 2), valid (M,))."""
+def sensed(SP, p, h, o, agents=True):
+    """``Shield.sensed`` -> (points (M, 2), valid (M,)); ``agents=False``: static only."""
     f = p.dtype
     pts, oks = [], []
     jn = jnp.asarray(JOIN, f)[None, :, None]
-    for k in (E_OBSTACLE, E_WALL, E_AGENT):
+    for k in (E_OBSTACLE, E_WALL) + ((E_AGENT,) if agents else ()):
         _, hit, q, _ = _rays(SP, p, h, o, k)
         pts.append(q)
         oks.append(hit)
@@ -190,10 +192,14 @@ def _free_side(SP, o, f):
 
 def _one(SP, p, h, o, a, active, escape, prev_c, prev_v, prev_n):
     f = p.dtype
-    pts, ok = sensed(SP, p, h, o)
-    if MOTIONS[SP.motion] != "none":
+    if MOTIONS[SP.motion] == "none":
+        pts, ok = sensed(SP, p, h, o)                                    # one set
+        pa, oa = jnp.zeros((1, 2), f), jnp.zeros(1, bool)                # empty agent set
+    else:
+        pts, ok = sensed(SP, p, h, o, agents=False)                      # static set
+        _, hit, qa, _ = _rays(SP, p, h, o, E_AGENT)
         mp_, mo, nc, nv, nn = motion(SP, p, h, o, prev_c, prev_v, prev_n)
-        pts, ok = jnp.concatenate([pts, mp_]), jnp.concatenate([ok, mo])
+        pa, oa = jnp.concatenate([qa, mp_]), jnp.concatenate([hit, mo])  # agent set
         prev_c = jnp.where(active, nc, prev_c)
         prev_v = jnp.where(active, nv, prev_v)
         prev_n = jnp.where(active, nn, prev_n)
@@ -205,22 +211,27 @@ def _one(SP, p, h, o, a, active, escape, prev_c, prev_v, prev_n):
     fr = jnp.repeat(jnp.asarray(SPEEDS, f), len(TURNS_DEG))
     valid = jnp.abs(jnp.mod(hh - h + math.pi, 2 * math.pi) - math.pi) <= SP.max_turn + 1e-9
     q = p[None, :] + (fr * sp * SP.max_speed)[:, None] * jnp.stack([jnp.cos(hh), jnp.sin(hh)], 1)
-    clr_w = _clearance(p, want, pts, ok)
-    clr = jax.vmap(lambda qq: _clearance(p, qq, pts, ok))(q)
-    dq = _dist(q, want[None, :])
-    c = pts - p[None, :]
-    cur = jnp.where(ok, jnp.hypot(c[:, 0], c[:, 1]), jnp.inf).min()
     need, floor = SP.R + SP.margin, SP.R + SQUEEZE
-    two = cur >= floor
-    L1 = jnp.where(two, need, cur - 1e-6)
+    dq = _dist(q, want[None, :])
 
-    def level(L):
-        good = valid & (clr >= L)
+    def set_(x, okx):
+        """Clearance of the wanted step and of each candidate, and the two levels."""
+        cw = _clearance(p, want, x, okx)
+        cc = jax.vmap(lambda qq: _clearance(p, qq, x, okx))(q)
+        c = x - p[None, :]
+        cur = jnp.where(okx, jnp.hypot(c[:, 0], c[:, 1]), jnp.inf).min()
+        two = cur >= floor
+        L1 = jnp.where(two, need, cur - 1e-6)
+        return cw, cc, L1, jnp.where(two, floor, L1)
+    ws, cs, s1, s2 = set_(pts, ok)
+    wa, ca, a1, a2 = set_(pa, oa)
+
+    def level(Ls, La):
+        good = valid & (cs >= Ls) & (ca >= La)
         j = jnp.argmin(jnp.where(good, dq, jnp.inf))
-        return clr_w >= L, good.any(), j
-    ok1, f1, j1 = level(L1)
-    ok2, f2, j2 = level(floor)
-    ok2, f2 = two & ok2, two & f2
+        return (ws >= Ls) & (wa >= La), good.any(), j
+    ok1, f1, j1 = level(s1, a1)
+    ok2, f2, j2 = level(s2, a2)          # equals level 1 when neither set has a second level
     is_ok = ok1 | (~f1 & ok2)
     found = ~is_ok & (f1 | f2)
     j = jnp.where(f1, j1, j2)

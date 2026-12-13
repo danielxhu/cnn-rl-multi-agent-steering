@@ -44,7 +44,14 @@ centre this agent saw the step before (within ``GATE``; else 0), with
 ``"est_ema"`` smoothed as ``EMA v_new + (1 - EMA) v_old`` (v_old: that
 matched blob's velocity), then clamped to ``max_speed``. Every blob adds
 ``RING`` (12 points at radius R) round ``centre + f v`` for f in
-``CV_SAMPLES``; the ray hit points are kept. Own observation and pose only
+``CV_SAMPLES``; the ray hit points are kept. The static points (walls,
+obstacles, joins) and the agent points (ray hits + rings) are then checked
+as two sets, each with its own clearance levels: the "not closer" rule for
+an agent already inside ``R + SQUEEZE`` of a set applies to that set only.
+(13 Dec 2026: with one joint set, an agent inside a neighbour's ring was let
+as close to walls as to that ring: 0.01-0.03 % static crashes in evaluation,
+2.8 % of agents with near-random training actions; split: see
+DESIGN_E7_COMPLETE.md §2.3.) Own observation and pose only
 (the blob memory is per agent, cleared by ``begin``). Same rule as the
 ``est`` / ``est_ema`` kinds of ``scripts/agent_predict_test.py`` (agent
 crashes -86 % test4, -66 % crowd16 at margin 0.3); ported to JAX in
@@ -173,11 +180,18 @@ class Shield:
         return np.concatenate(pts) if pts else np.zeros((0, 2))
 
     def points(self, i, p, h, o):
-        """``sensed`` plus, with ``agent_motion``, the neighbour-motion disks."""
-        pts = self.sensed(p, h, o)
+        """``agent_motion = "none"``: ``sensed``. Else (static points, agent points):
+        ``sensed`` without the agent rays, and the agent ray hits plus the motion disks."""
         if self.motion == "none":
-            return pts
-        return np.concatenate([pts, self.motion_points(i, p, h, o)])
+            return self.sensed(p, h, o)
+        S = self.c.n_sectors
+        o_st = np.array(o, float)
+        r = o_st[E_AGENT * S:(E_AGENT + 1) * S].copy()
+        o_st[E_AGENT * S:(E_AGENT + 1) * S] = 1.0              # no agent hits: static points only
+        ang = h + self.off
+        q = p[None, :] + (r * self.c.fov_range)[:, None] * np.stack([np.cos(ang), np.sin(ang)], 1)
+        return self.sensed(p, h, o_st), np.concatenate([q[r < 1.0 - 1e-6],
+                                                        self.motion_points(i, p, h, o)])
 
     @staticmethod
     def clear_of(p, q, pts, need):
@@ -191,9 +205,13 @@ class Shield:
 
     def _search(self, p, h, want_h, sp, want, pts, nd):
         """The safe (turn, speed) nearest ``want`` at clearance ``nd``; None if none.
-        The wanted step itself first (``"ok"``)."""
+        The wanted step itself first (``"ok"``). ``pts`` / ``nd`` may be tuples
+        (point sets and their clearances, all of which must hold)."""
         c = self.c
-        if self.clear_of(p, want, pts, nd):
+        if not isinstance(pts, tuple):
+            pts, nd = (pts,), (nd,)
+        clear = lambda q: all(self.clear_of(p, q, x, n) for x, n in zip(pts, nd))  # noqa: E731
+        if clear(want):
             return "ok"
         best, bd = None, np.inf
         for f in SPEEDS:
@@ -202,7 +220,7 @@ class Shield:
                 if abs((hh - h + math.pi) % (2 * math.pi) - math.pi) > c.max_turn + 1e-9:
                     continue
                 q = p + f * sp * c.max_speed * np.array([math.cos(hh), math.sin(hh)])
-                if self.clear_of(p, q, pts, nd):
+                if clear(q):
                     d = math.dist(q, want)
                     if d < bd:
                         best, bd = ((hh - h) / c.max_turn, f * sp), d
@@ -225,11 +243,18 @@ class Shield:
             turn, sp = float(np.clip(a[i, 0], -1, 1)), float(np.clip(a[i, 1], 0, 1))
             want_h = h + turn * c.max_turn
             want = p + sp * c.max_speed * np.array([math.cos(want_h), math.sin(want_h)])
-            cur = np.hypot(*(pts - p).T).min() if len(pts) else np.inf
-            if self.stuck == "hold":                       # the 21 Nov rule
-                levels = [min(need, cur - 1e-6)]
-            else:                                          # margin first, then squeeze
-                levels = [need, floor] if cur >= floor else [cur - 1e-6]
+
+            def levels_of(x):
+                cur = np.hypot(*(x - p).T).min() if len(x) else np.inf
+                if self.stuck == "hold":                   # the 21 Nov rule
+                    return [min(need, cur - 1e-6)]
+                return [need, floor] if cur >= floor else [cur - 1e-6]   # margin first, then squeeze
+            if isinstance(pts, tuple):                     # static and agent points, own levels each
+                ls, la = levels_of(pts[0]), levels_of(pts[1])
+                k = max(len(ls), len(la))
+                levels = [(ls[min(j, len(ls) - 1)], la[min(j, len(la) - 1)]) for j in range(k)]
+            else:
+                levels = levels_of(pts)
             res = None
             for nd in levels:
                 res = self._search(p, h, want_h, sp, want, pts, nd)
