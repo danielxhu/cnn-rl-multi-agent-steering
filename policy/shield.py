@@ -34,6 +34,21 @@ Invariants:
   that are already safe.
 - Origin: fork session of 20–21 Nov 2026 (e7_map test4 0.925 -> 0.964 at
   margin 0.3 with agents included).
+
+Neighbour motion (``agent_motion``, DESIGN_SHIELD.md §4; default ``"none"``,
+the filter as above). ``"est"`` / ``"est_ema"``: the agent ray hits are
+grouped into blobs (adjacent sectors whose hit points are closer than
+``2 R + BLOB_JOIN``); a blob's centre is the mean of its hit points pushed R
+further along their rays; its velocity is the difference to the nearest blob
+centre this agent saw the step before (within ``GATE``; else 0), with
+``"est_ema"`` smoothed as ``EMA v_new + (1 - EMA) v_old`` (v_old: that
+matched blob's velocity), then clamped to ``max_speed``. Every blob adds
+``RING`` (12 points at radius R) round ``centre + f v`` for f in
+``CV_SAMPLES``; the ray hit points are kept. Own observation and pose only
+(the blob memory is per agent, cleared by ``begin``). Same rule as the
+``est`` / ``est_ema`` kinds of ``scripts/agent_predict_test.py`` (agent
+crashes -86 % test4, -66 % crowd16 at margin 0.3); ported to JAX in
+``jaxsim/shield.py``.
 """
 from __future__ import annotations
 
@@ -47,6 +62,13 @@ TURNS = np.radians([0, 5, -5, 10, -10, 15, -15, 20, -20, 25, -25])   # offsets f
 SPEEDS = (1.0, 0.75, 0.5, 0.25)                                       # fractions of the wanted speed
 SQUEEZE = 0.05                                                        # clearance kept once inside R + margin
 JOIN_POINTS = np.linspace(0, 1, 8)[1:-1, None]                        # interior points of a joining segment
+AGENT_MOTION = ("none", "est", "est_ema")
+RING = np.stack([np.cos(np.linspace(0, 2 * math.pi, 12, endpoint=False)),
+                 np.sin(np.linspace(0, 2 * math.pi, 12, endpoint=False))], 1)
+CV_SAMPLES = (0.0, 0.5, 1.0)          # disks at centre + f * velocity
+GATE = 7.0                            # max centre jump between steps for a match
+EMA = 0.5                             # est_ema: weight of the new velocity
+BLOB_JOIN = 0.5                       # adjacent agent hits closer than 2 R + this: one blob
 
 
 class Shield:
@@ -55,14 +77,21 @@ class Shield:
     ``inner=None`` + ``begin``/``filter``: the training environment's use
     (``EnvConfig.shield``), where the actions come from the rollout."""
 
-    def __init__(self, inner, sim_cfg, margin=0.3, agents=True, stuck="rotate"):
+    def __init__(self, inner, sim_cfg, margin=0.3, agents=True, stuck="rotate",
+                 agent_motion="none"):
         if margin < 0:
             raise ValueError("margin must be >= 0")
         if stuck not in ("rotate", "hold"):
             raise ValueError(f"stuck must be 'rotate' or 'hold', not {stuck!r}")
+        if agent_motion not in AGENT_MOTION:
+            raise ValueError(f"agent_motion must be one of {AGENT_MOTION}, not {agent_motion!r}")
+        if agent_motion != "none" and not agents:
+            raise ValueError("agent_motion needs agents=True")
         self.inner, self.c, self.margin, self.agents = inner, sim_cfg, float(margin), agents
         self.stuck = stuck
-        self.name = f"{getattr(inner, 'name', 'policy')}+shield{margin:g}"
+        self.motion = agent_motion
+        self.name = f"{getattr(inner, 'name', 'policy')}+shield{margin:g}" + \
+            ("" if agent_motion == "none" else f"+{agent_motion}")
         self.n_mod = self.n_steps = 0
 
     def __getattr__(self, k):                 # exit_switches etc. of the inner controller
@@ -78,6 +107,7 @@ class Shield:
         """Per-scene state; ``reset`` without an inner controller (training env)."""
         self.off = np.asarray(sim._sector_off).reshape(self.c.n_sectors, -1).mean(1)
         self.escape = np.zeros(len(sim.pos))           # rotate: committed turn side, 0 = none
+        self.prev = [[] for _ in range(len(sim.pos))]  # agent_motion: last step's [(centre, velocity)]
 
     def _free_side(self, o):
         """+1 (left) or -1 (right): the side whose wall/obstacle rays see further."""
@@ -104,6 +134,50 @@ class Shield:
                 if hit[j] and hit[j + 1] and math.dist(q[j], q[j + 1]) < c.min_bottleneck:
                     pts.append(q[j] + JOIN_POINTS * (q[j + 1] - q[j]))
         return np.concatenate(pts) if pts else np.zeros((0, 2))
+
+    def blobs(self, p, h, o):
+        """Estimated centres of the agents seen by the agent rays (sector order)."""
+        S, c = self.c.n_sectors, self.c
+        R = c.agent_radius
+        r = np.asarray(o[E_AGENT * S:(E_AGENT + 1) * S], float)
+        ang = h + self.off
+        dirs = np.stack([np.cos(ang), np.sin(ang)], 1)
+        q = p[None, :] + (r * c.fov_range)[:, None] * dirs
+        groups = []
+        for k in np.flatnonzero(r < 1.0 - 1e-6):
+            if groups and groups[-1][-1] == k - 1 and math.dist(q[k], q[k - 1]) < 2 * R + BLOB_JOIN:
+                groups[-1].append(k)
+            else:
+                groups.append([k])
+        return [np.mean(q[g] + R * dirs[g], 0) for g in groups]
+
+    def motion_points(self, i, p, h, o):
+        """Disks along the estimated next step of every agent blob; updates agent i's blob memory."""
+        prev, now, pts = self.prev[i], [], []
+        for cen in self.blobs(p, h, o):
+            v = np.zeros(2)
+            if prev:
+                d = [math.dist(cen, pc) for pc, _ in prev]
+                k = int(np.argmin(d))
+                if d[k] < GATE:
+                    v = cen - prev[k][0]
+                    if self.motion == "est_ema":
+                        v = EMA * v + (1 - EMA) * prev[k][1]
+                    sp = math.hypot(*v)
+                    if sp > self.c.max_speed:
+                        v *= self.c.max_speed / sp
+            now.append((cen, v))
+            for f in CV_SAMPLES:
+                pts.append(cen + f * v + self.c.agent_radius * RING)
+        self.prev[i] = now
+        return np.concatenate(pts) if pts else np.zeros((0, 2))
+
+    def points(self, i, p, h, o):
+        """``sensed`` plus, with ``agent_motion``, the neighbour-motion disks."""
+        pts = self.sensed(p, h, o)
+        if self.motion == "none":
+            return pts
+        return np.concatenate([pts, self.motion_points(i, p, h, o)])
 
     @staticmethod
     def clear_of(p, q, pts, need):
@@ -147,7 +221,7 @@ class Shield:
         for i in np.flatnonzero(sim.active):
             self.n_steps += 1
             p, h = sim.pos[i].astype(float), float(sim.heading[i])
-            pts = self.sensed(p, h, obs51[i])
+            pts = self.points(i, p, h, obs51[i])
             turn, sp = float(np.clip(a[i, 0], -1, 1)), float(np.clip(a[i, 1], 0, 1))
             want_h = h + turn * c.max_turn
             want = p + sp * c.max_speed * np.array([math.cos(want_h), math.sin(want_h)])

@@ -32,7 +32,11 @@ Same rule as the numpy reference, step for step:
   the agent's position, up to ``len(exits) + 1`` fields per update; the
   ``orbit`` rule as an option;
 - downhill: 3 steepest-descent steps on the field cells, 8 neighbours, no
-  corner cutting; the bearing when there is no descent.
+  corner cutting; the bearing when there is no descent;
+- visit cost (``wm_params(visit=W)``, DESIGN_E7.md §14.3; 0 = off, the
+  e7_map rule): each step an active agent with a field adds W to the field
+  cell it is in (``WM.visits``, float32 as the reference) and the descent
+  runs on field + visits; the field itself and the exit test are unchanged.
 
 Field updates (``steps % every == 0`` or none yet) are the expensive part.
 Under ``vmap`` a ``while_loop`` runs every lane until the slowest is done,
@@ -88,6 +92,7 @@ class WParams(NamedTuple):
     rows_r: tuple               # chamfer disk < R / RASTER: ((dy, half width), ...)
     rows_leak: tuple            # chamfer disk < LEAK_GUARD / RASTER
     max_sweeps: int
+    visit: float = 0.0          # visit cost per step (DESIGN_E7 §14.3); 0 = off
 
 
 class WM(NamedTuple):
@@ -102,6 +107,7 @@ class WM(NamedTuple):
     orbit: jax.Array      # (N,) turning of the direction to the target
     prev_dir: jax.Array   # (N,)
     has_prev: jax.Array   # (N,) bool
+    visits: jax.Array = None  # (N, mc, mc) float32 visit cost (visit > 0), else None
 
 
 def _chamfer_rows(thr: float) -> tuple:
@@ -127,7 +133,7 @@ def _chamfer_rows(thr: float) -> tuple:
     return tuple(rows)
 
 
-def wm_params(cfg, every=4, exit_rule="enclosed", max_sweeps=64) -> WParams:
+def wm_params(cfg, every=4, exit_rule="enclosed", max_sweeps=64, visit=0.0) -> WParams:
     if exit_rule not in ("enclosed", "orbit"):
         raise ValueError(exit_rule)
     S = cfg.n_sectors
@@ -139,7 +145,7 @@ def wm_params(cfg, every=4, exit_rule="enclosed", max_sweeps=64) -> WParams:
     return WParams(int(every), exit_rule == "orbit", cfg.world, cfg.agent_radius, cfg.fov_range,
                    cfg.min_bottleneck, S, off, m, mc, m // mc, kseg,
                    _chamfer_rows(cfg.agent_radius / RASTER), _chamfer_rows(LEAK_GUARD / RASTER),
-                   int(max_sweeps))
+                   int(max_sweeps), float(visit))
 
 
 # ------------------------------------------------------------------ helpers
@@ -462,7 +468,8 @@ def reset(WP, lv, st) -> WM:
     z = jnp.zeros(N, bool)
     return WM(jnp.zeros((N, WP.m, WP.m), bool), jnp.zeros((N, WP.mc, WP.mc), jnp.float32), z, z,
               jax.vmap(lock)(rects, st.pos), jnp.zeros((N, G), bool), jnp.zeros(N, jnp.int32),
-              jnp.zeros(N, f), jnp.zeros(N, f), z)
+              jnp.zeros(N, f), jnp.zeros(N, f), z,
+              jnp.zeros((N, WP.mc, WP.mc), jnp.float32) if WP.visit > 0 else None)
 
 
 def _chunked(mask, chunk, fn, bufs):
@@ -591,8 +598,17 @@ def observe(WP, lvb, stb, wm: WM, obs, chunk=None):
         tr = jax.vmap(lambda r, t: r[t])(rf, fw.target)
         bear = jnp.where(multi & trig & changed,
                          jax.vmap(b32)(tr, pos, head), bear)
+    fld = fw.field
+    if WP.visit > 0:                                 # WallMemory.downhill with visit > 0
+        m = WP.mc
+        cx = jnp.clip(jnp.floor(pos[:, 0] / FIELD_CELL), 0, m - 1).astype(jnp.int32)
+        cy = jnp.clip(jnp.floor(pos[:, 1] / FIELD_CELL), 0, m - 1).astype(jnp.int32)
+        inc = jnp.where(act & fw.has_field, jnp.float32(WP.visit), jnp.float32(0.0))
+        visits = fw.visits.at[jnp.arange(E * N), cy, cx].add(inc)
+        fw = fw._replace(visits=visits)
+        fld = fld + visits
     dh = jax.vmap(lambda fl, hf, p, h, b: downhill(WP, fl, hf, p, h, b.astype(f)))(
-        fw.field, fw.has_field, pos, head, bear)
+        fld, fw.has_field, pos, head, bear)
     o = flat(obs)
     o = o.at[:, BCOL].set(jnp.where(act & multi, bear, o[:, BCOL]))
     extra = jnp.where(act[:, None], dh.astype(obs.dtype), 0.0)

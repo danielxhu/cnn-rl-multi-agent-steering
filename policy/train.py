@@ -311,6 +311,8 @@ def build_parser():
                     help="safety filter in the rollout (shield.py, DESIGN_SHIELD.md); off by default")
     ap.add_argument("--shield-penalty", type=float, default=None,
                     help="reward subtracted per step the filter edits (default 0)")
+    ap.add_argument("--shield-motion", choices=["none", "est", "est_ema"], default=None,
+                    help="filter: neighbour-motion estimate (shield.py; default none)")
     ap.add_argument("--stop-after", type=int, default=None, help="iterations, for smoke runs")
     for f in fields(PPOConfig):
         flag = "--" + f.name.replace("_", "-")
@@ -330,7 +332,7 @@ def config_from_args(a) -> RunConfig:
     if a.agents:
         env["agents"] = tuple(a.agents)
     for k in ("goal_obs", "heading", "stack_k", "wallmap", "wallmap_every", "wallmap_visit", "plr", "level_bank", "shield",
-              "shield_penalty"):
+              "shield_penalty", "shield_motion"):
         if getattr(a, k) is not None:
             env[k] = getattr(a, k)
     cfg = replace(cfg, ppo=replace(cfg.ppo, **ppo), env=replace(cfg.env, **env))

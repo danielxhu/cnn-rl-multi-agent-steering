@@ -184,7 +184,8 @@ class MultiAgentEnv:
         self.shield = None
         if getattr(env_cfg, "shield", -1.0) >= 0:
             from shield import Shield
-            self.shield = Shield(None, sim_cfg, env_cfg.shield)
+            self.shield = Shield(None, sim_cfg, env_cfg.shield,
+                                 agent_motion=getattr(env_cfg, "shield_motion", "none"))
         self._obs51 = None
         self._records: list = []
         self.sim = None

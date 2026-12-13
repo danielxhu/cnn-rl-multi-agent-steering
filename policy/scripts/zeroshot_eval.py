@@ -78,29 +78,33 @@ def scene_extras(scene, row, cfg):
             "path_ratio": float(np.mean(ratios)) if ratios else float("nan")}
 
 
-def make_controller(model, sim_cfg, exit_rule, shield):
+def make_controller(model, sim_cfg, exit_rule, shield, motion=None):
+    """``motion`` (filter neighbour motion): None = as trained, else none / est / est_ema."""
     if model.startswith("orca_"):
         from orca import ORCAController
         return ORCAController(model[len("orca_"):])
     from evaluate import load_policy
-    from evaluate import trained_shield
+    from evaluate import trained_motion, trained_shield
     ctrl, run_cfg, _, _ = load_policy(model)
     if exit_rule != "enclosed":
         ctrl.exit_rule = exit_rule
     if shield is None:
         shield = trained_shield(run_cfg)
+    if motion is None:
+        motion = trained_motion(run_cfg)
     if shield is not None:
         from shield import Shield
-        ctrl = Shield(ctrl, sim_cfg, shield)
+        ctrl = Shield(ctrl, sim_cfg, shield, agent_motion=motion)
     return ctrl
 
 
 def _chunk(args):
-    model, suite, items, sim_dict, exit_rule, shield = args
+    model, suite, items, sim_dict, exit_rule, shield = args[:6]
+    motion = args[6] if len(args) > 6 else None
     from evaluate import run_episode, sim_config_from_dict
     from scene import Scene
     cfg = sim_config_from_dict(sim_dict)
-    ctrl = make_controller(model, cfg, exit_rule, shield)
+    ctrl = make_controller(model, cfg, exit_rule, shield, motion)
     rows = []
     for name, d in items:
         sc = Scene.from_dict(d)
@@ -122,6 +126,9 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=0)
     ap.add_argument("--exit-rule", choices=["enclosed", "orbit"], default="enclosed")
     ap.add_argument("--shield", type=float, default=None, metavar="MARGIN")
+    ap.add_argument("--shield-motion", choices=["none", "est", "est_ema"], default=None,
+                    help="filter: neighbour-motion estimate (DESIGN_SHIELD.md §4); default as "
+                         "trained, else none")
     ap.add_argument("--limit", type=int, default=None, help="first N scenes per suite (smoke runs)")
     a = ap.parse_args(argv)
     from dataclasses import asdict
@@ -137,7 +144,8 @@ def main(argv=None):
                 json.loads((sdir / "suite.json").read_text())["sim"]))
             items = [(n, sc.as_dict()) for n, sc in load_suite(sdir)][:a.limit]
             k = max(1, a.workers) * 4
-            jobs = [(a.model, s, items[i::k], asdict(sim_cfg), a.exit_rule, a.shield)
+            jobs = [(a.model, s, items[i::k], asdict(sim_cfg), a.exit_rule, a.shield,
+                     a.shield_motion)
                     for i in range(k) if items[i::k]]
             parts = pool.map(_chunk, jobs) if pool else [_chunk(j) for j in jobs]
             order = {n: j for j, (n, _) in enumerate(items)}
