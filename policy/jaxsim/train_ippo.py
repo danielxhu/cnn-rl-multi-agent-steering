@@ -31,6 +31,15 @@ adds the downhill (cos, sin) (52 numbers) and a multi-exit agent's bearing
 follows its locked exit, as ``env.MultiAgentEnv`` with ``wallmap = "on"``;
 ``--wallmap-every`` as ``EnvConfig.wallmap_every``. The e7_map recipe
 (``--recipe e7_map``): wall map on, hidden 128, uniform levels (``--sfl-rho 0``).
+
+E7 complete (DESIGN_E7_COMPLETE.md): ``--wallmap-visit W`` adds the visit cost
+to the wall memory (DESIGN_E7 §14.3); ``--shield MARGIN`` filters every executed
+action with ``jaxsim/shield.py`` (``--shield-motion`` none / est / est_ema),
+as ``train.py --shield``: PPO keeps the sampled action and its
+log-probability, the filter is part of the environment, ``--shield-penalty``
+is subtracted per edited agent-step; validation and SFL scoring run with the
+filter too. ``--recipe e7_complete`` = wall map + visit 2 + filter 0.3 with
+est_ema + penalty 0 + hidden 128 + SFL (``--sfl-rho 0.5``) unless given.
 """
 from __future__ import annotations
 
@@ -90,19 +99,29 @@ def parse(argv=None):
     ap.add_argument("--wm-chunk", type=float, default=0.05,
                     help="wall map: share of the E x N agents per vmapped batch of height-field "
                          "work (speed only, results are exact); see jaxsim/wallmap.py")
-    ap.add_argument("--recipe", choices=["frontier", "e7_map"], default="frontier",
-                    help="e7_map: --wallmap on --hidden 128 --sfl-rho 0 unless given")
+    ap.add_argument("--wallmap-visit", type=float, default=0.0,
+                    help="wall map: visit cost per step on the height field (DESIGN_E7 §14.3)")
+    ap.add_argument("--shield", type=float, default=-1.0, metavar="MARGIN",
+                    help="safety filter in the rollout (jaxsim/shield.py); < 0 = off")
+    ap.add_argument("--shield-penalty", type=float, default=0.0,
+                    help="reward subtracted per agent-step the filter edits")
+    ap.add_argument("--shield-motion", choices=["none", "est", "est_ema"], default="none")
+    ap.add_argument("--recipe", choices=["frontier", "e7_map", "e7_complete"], default="frontier",
+                    help="e7_map: --wallmap on --hidden 128 --sfl-rho 0; e7_complete: --wallmap on "
+                         "--wallmap-visit 2 --shield 0.3 --shield-motion est_ema --hidden 128 "
+                         "(SFL on); unless given")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--f64", action="store_true", help="debug: float64 everywhere")
     a = ap.parse_args(argv)
-    if a.recipe == "e7_map":
-        given = set(argv if argv is not None else sys.argv[1:])
-        if "--wallmap" not in given:
-            a.wallmap = "on"
-        if "--hidden" not in given:
-            a.hidden = 128
-        if "--sfl-rho" not in given:
-            a.sfl_rho = 0.0
+    given = set(argv if argv is not None else sys.argv[1:])
+    defaults = {"e7_map": {"wallmap": "on", "hidden": 128, "sfl_rho": 0.0},
+                "e7_complete": {"wallmap": "on", "hidden": 128, "wallmap_visit": 2.0, "shield": 0.3,
+                                "shield_motion": "est_ema", "shield_penalty": 0.0}}
+    for k, v in defaults.get(a.recipe, {}).items():
+        if "--" + k.replace("_", "-") not in given:
+            setattr(a, k, v)
+    if a.shield >= 0 and a.shield_motion == "none" and a.recipe == "e7_complete":
+        print("warning: e7_complete without est_ema")
     return a
 
 
@@ -125,6 +144,7 @@ class Carry(NamedTuple):
     first: object      # (E, N)
     ret: object        # (E, N) running discounted return (reward scaler)
     wm: object = None  # batched jaxsim.wallmap.WM (--wallmap on); obs is then (E, N, 52)
+    sh: object = None  # batched jaxsim.shield.SState (--shield >= 0)
 
 
 def main(argv=None):
@@ -151,9 +171,15 @@ def main(argv=None):
     D = 52 if WM_ON else 50
     if WM_ON:
         from jaxsim import wallmap as JW
-        WP = JW.wm_params(cfg, a.wallmap_every, "enclosed")
+        WP = JW.wm_params(cfg, a.wallmap_every, "enclosed", visit=a.wallmap_visit)
         cap = max(16, int(a.wm_chunk * E * N))
         v_wm_reset = jax.vmap(lambda lv, st: JW.reset(WP, lv, st))
+    SH_ON = a.shield >= 0
+    if SH_ON:
+        from jaxsim import shield as JS
+        SP = JS.shield_params(cfg, a.shield, a.shield_motion)
+        v_sh_reset = jax.vmap(lambda st: JS.reset(SP, st))
+        v_sh = jax.vmap(lambda st, ss, o, act: JS.apply(SP, st, ss, o, act))
     a.out.mkdir(parents=True, exist_ok=True)
 
     take = lambda b, i: jax.tree.map(lambda x: x[i], b)          # noqa: E731
@@ -188,9 +214,17 @@ def main(argv=None):
         alive = c.st.active
         a_, logp, v, h = act(params, c.obs, c.h, c.first, k1, False)
         act_sim = net.actions_to_sim(a_).reshape(E, N, 2)
+        ss = c.sh
+        if SH_ON:                                    # PPO keeps the sampled action
+            act_sim, edited, ss = v_sh(c.st, ss, c.obs, act_sim)
         st, obs, rew = v_step(lv, c.st, act_sim, geo)
+        if SH_ON and a.shield_penalty:
+            rew = rew - a.shield_penalty * edited
         terminal = alive & ~st.active
-        newly = jnp.stack([((st.outcome == k) & terminal).sum() for k in (1, 2, 3)])
+        newly = [((st.outcome == k) & terminal).sum() for k in (1, 2, 3)]
+        if SH_ON:
+            newly.append(edited.sum())
+        newly = jnp.stack(newly)
         env_done = ~st.active.any(1)
         nidx = jnp.where(env_done, sample_levels(k2, probs, E), c.idx)
         nlv = take(bank, nidx)
@@ -204,13 +238,16 @@ def main(argv=None):
             wm = jax.tree.map(lambda x, y: jnp.where(env_done.reshape((-1,) + (1,) * (x.ndim - 1)),
                                                      x, y), v_wm_reset(nlv, rst), wm)
             wm, obs = wm_obs(nlv, st, wm, obs, cap)          # nlv: the old level where not done
+        if SH_ON:                                    # Shield.begin for a new scene
+            ss = jax.tree.map(lambda x, y: jnp.where(env_done.reshape((-1,) + (1,) * (x.ndim - 1)),
+                                                     x, y), v_sh_reset(rst), ss)
         first = jnp.broadcast_to(env_done[:, None], (E, N))
         ret = c.ret * a.gamma + rew
         out = dict(obs=c.obs, first=c.first, alive=alive, action=a_.reshape(E, N, 2),
                    logp=logp.reshape(E, N), value=v.reshape(E, N), reward=rew,
                    terminal=terminal, ret=ret)
         ret = jnp.where(terminal, 0.0, ret)
-        return Carry(nidx, st, obs, h, first, ret, wm), (out, newly)
+        return Carry(nidx, st, obs, h, first, ret, wm, ss), (out, newly)
 
     @jax.jit
     def rollout(params, probs, c: Carry, key):
@@ -309,16 +346,20 @@ def main(argv=None):
             wm, obs = wm_obs(lv, st, v_wm_reset(lv, st), obs, cap)
         h = net.initial_state(K * N, H)
         first = jnp.ones((K, N), bool)
+        ss = v_sh_reset(st) if SH_ON else None
 
         def f(c, k):
-            st, obs, h, first, wm = c
+            st, obs, h, first, wm, ss = c
             a_, _, _, h = act(params, obs, h, first, k, det)
-            st, obs, _ = v_step(lv, st, net.actions_to_sim(a_).reshape(K, N, 2), gbank)
+            act_sim = net.actions_to_sim(a_).reshape(K, N, 2)
+            if SH_ON:
+                act_sim, _, ss = v_sh(st, ss, obs, act_sim)
+            st, obs, _ = v_step(lv, st, act_sim, gbank)
             if WM_ON:
                 wm, obs = wm_obs(lv, st, wm, obs, cap)
-            return (st, obs, h, jnp.zeros_like(first), wm), None
-        (st, _, _, _, _), _ = jax.lax.scan(f, (st, obs, h, first, wm),
-                                           jax.random.split(key, P.max_steps))
+            return (st, obs, h, jnp.zeros_like(first), wm, ss), None
+        (st, _, _, _, _, _), _ = jax.lax.scan(f, (st, obs, h, first, wm, ss),
+                                              jax.random.split(key, P.max_steps))
         return st.outcome, lv["valid"]
 
     run_train = jax.jit(lambda p, idx, k: run_levels(p, bank, geo, idx, k, False))
@@ -374,7 +415,8 @@ def main(argv=None):
             wm0, obs0 = jax.jit(lambda lv, st, o: wm_obs(lv, st, v_wm_reset(lv, st), o, cap))(
                 lv, st, obs0)
         carry = Carry(idx, st, obs0, net.initial_state(E * N, H),
-                      jnp.ones((E, N), bool), jnp.zeros((E, N), dt), wm0)
+                      jnp.ones((E, N), bool), jnp.zeros((E, N), dt), wm0,
+                      v_sh_reset(st) if SH_ON else None)
         it, steps, best = 0, 0.0, -1.0
         sc_mean, sc_var, sc_count = 0.0, 1.0, 1e-4
         saved = set()
@@ -401,7 +443,7 @@ def main(argv=None):
         log.writerow(["update", "agent_steps", "seconds", "agent_steps_per_s", "goals", "collisions",
                       "timeouts", "success_rate", "policy_loss", "value_loss", "approx_kl",
                       "clip_frac", "reward_std", "sfl_score", "sfl_p", "log_std_turn",
-                      "log_std_speed"])
+                      "log_std_speed"] + (["shield_edit_rate"] if SH_ON else []))
     sfl_score = sfl_p = float("nan")
     t_start = time.time()
     while steps < a.total_steps:
@@ -428,12 +470,14 @@ def main(argv=None):
         steps += n_alive
         it += 1
         el = time.time() - t0
-        g, c_, to = (int(v) for v in np.asarray(newly))
+        nw = [int(v) for v in np.asarray(newly)]
+        g, c_, to = nw[:3]
         ls = np.asarray(params["log_std"])
         log.writerow([it, int(steps), round(time.time() - t_start, 1), round(n_alive / el, 1), g, c_,
                       to, round(g / max(1, g + c_ + to), 4)] +
                      [round(float(v), 6) for v in np.asarray(stats)] +
-                     [round(scale, 4), sfl_score, sfl_p, float(ls[0]), float(ls[1])])
+                     [round(scale, 4), sfl_score, sfl_p, float(ls[0]), float(ls[1])] +
+                     ([round(nw[3] / max(1, n_alive), 5)] if SH_ON else []))
         logf.flush()
         if it % a.val_every == 0 or steps >= a.total_steps:
             v = validate(params)

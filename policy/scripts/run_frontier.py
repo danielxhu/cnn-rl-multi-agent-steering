@@ -5,7 +5,9 @@
     python scripts/run_frontier.py --step frontier --seeds 0,1,2
     python scripts/run_frontier.py --step compromise --seeds 0,1,2 --workers 30
     python scripts/run_frontier.py --step current1b --seeds 0   # e7_map recipe in JAX, 1 B (DESIGN_JAX_E7.md)
+    python scripts/run_frontier.py --step e7_complete --seeds 0  # E7 complete in JAX, 1 B (DESIGN_E7_COMPLETE.md)
     python scripts/run_frontier.py --step eval           # export, zero-shot suites, statistics
+    python scripts/run_frontier.py --step eval --eval-variant est_ema   # all arms again, filter + est_ema
     python scripts/run_frontier.py --step all --dry-run  # print every command
 
 The compromise arm uses e3_both's rollout size (10 processes x 8 envs), so
@@ -24,8 +26,17 @@ the orbit rule; ``compromise`` = ``e3_both`` flags + ``--plr on`` (torch, 50 M);
 ``frontier`` = ``jaxsim/train_ippo.py`` (1 B, params kept at 50 M / 200 M /
 500 M); ``current1b`` (optional) = the e7_map recipe (wall map, hidden 128,
 uniform levels) in ``jaxsim/train_ippo.py --recipe e7_map``, 1 B, evaluated
-like ``current`` (orbit rule). All evaluated with the safety filter (margin
-0.3) on test4, novel and crowd4-16.
+like ``current`` (orbit rule); ``e7_complete`` = ``--recipe e7_complete`` (wall map
++ visit cost 2 + filter 0.3 with est_ema in training + SFL), 1 B, params kept at
+50 M / 200 M / 500 M, evaluated with the orbit rule. All evaluated with the
+safety filter (margin 0.3) on test4, novel and crowd4-16.
+
+``--eval-variant``: ``filter`` (default; ``zeroshot/``, ``results/frontier/``)
+evaluates every arm with the filter as it is (checkpoints trained with the
+filter keep their own neighbour-motion rule); ``est_ema`` evaluates every arm
+with filter 0.3 + ``--shield-motion est_ema`` into ``zeroshot_est_ema/`` and
+``results/frontier_est_ema/``. Arms whose runs do not exist are skipped, so
+the eval step works whatever subset has finished.
 """
 from __future__ import annotations
 
@@ -122,6 +133,7 @@ def step_train(a, arm):
     print(f"== {arm}")
     fn, steps = {"frontier": (frontier_cmd, FRONTIER_STEPS),
                  "current1b": (lambda *x: frontier_cmd(*x, recipe="e7_map"), FRONTIER_STEPS),
+                 "e7_complete": (lambda *x: frontier_cmd(*x, recipe="e7_complete"), FRONTIER_STEPS),
                  "compromise": (compromise_cmd, COMPROMISE_STEPS)}[arm]
     for s in a.seeds.split(","):
         out = a.root / "runs" / f"{arm}_seed{s}"
@@ -132,14 +144,16 @@ def step_train(a, arm):
 
 
 def step_eval(a):
-    print("== eval")
+    print(f"== eval ({a.eval_variant})")
     models, runs = a.root / "models", {}
+    have = lambda p: a.dry_run or Path(p).exists()                    # noqa: E731
     for s in a.seeds.split(","):
         runs[f"e3_both_seed{s}"] = ["--model", POLICY / "models" / f"e3_both_seed{s}" / "ckpt_best.pt"]
         runs[f"current_seed{s}"] = ["--model", POLICY / "models" / f"e7_map_seed{s}" / "ckpt_best.pt",
                                     "--exit-rule", "orbit"]
         comp = a.root / "runs" / f"compromise_seed{s}" / "ckpt_best.pt"
-        runs[f"compromise_seed{s}"] = ["--model", comp]
+        if have(comp):
+            runs[f"compromise_seed{s}"] = ["--model", comp]
         fr = a.root / "runs" / f"frontier_seed{s}"
         for tag, src in [("frontier", fr / "params_best.npz")] + \
                 [(f"frontier{m // 1_000_000}M", fr / f"params_{m}.npz") for m in MILESTONES]:
@@ -149,29 +163,39 @@ def step_eval(a):
             if a.dry_run or dst.exists():
                 runs[f"{tag}_seed{s}"] = ["--model", dst]
         cur = a.root / "runs" / f"current1b_seed{s}"               # optional arm
+        e7c = a.root / "runs" / f"e7_complete_seed{s}"             # optional arm
         for tag, src in [("current1b", cur / "params_best.npz"),
-                         ("current1b50M", cur / f"params_{MILESTONES[0]}.npz")]:
+                         ("current1b50M", cur / f"params_{MILESTONES[0]}.npz"),
+                         ("e7_complete", e7c / "params_best.npz")] + \
+                [(f"e7_complete{m // 1_000_000}M", e7c / f"params_{m}.npz") for m in MILESTONES]:
             dst = models / f"{tag}_seed{s}" / "ckpt_best.pt"
             if src.exists() and not dst.exists():
                 sh([sys.executable, "jaxsim/export_ckpt.py", src, dst], a.dry_run)
             if dst.exists():
                 runs[f"{tag}_seed{s}"] = ["--model", dst, "--exit-rule", "orbit"]
-    out = a.root / "zeroshot" / "runs"
+    runs = {k: v for k, v in runs.items() if have(v[1])}
+    zs = a.root / ("zeroshot" if a.eval_variant == "filter" else "zeroshot_est_ema")
+    motion = [] if a.eval_variant == "filter" else ["--shield-motion", "est_ema"]
+    out = zs / "runs"
     for name, args in runs.items():
         if (out / f"{name}.csv").exists():
             continue
-        sh([sys.executable, "scripts/zeroshot_eval.py", *args, "--shield", "0.3", "--suites", SUITES,
-            "--data-root", POLICY / "data" / "suites", "--out", out / f"{name}.csv",
+        sh([sys.executable, "scripts/zeroshot_eval.py", *args, "--shield", "0.3", *motion,
+            "--suites", SUITES, "--data-root", POLICY / "data" / "suites", "--out", out / f"{name}.csv",
             "--workers", a.eval_workers], a.dry_run)
     cmp = ["e3_both:compromise", "current:compromise", "current:frontier", "compromise:frontier",
            "current:frontier50M", "frontier50M:frontier"]
     if any(k.startswith("current1b") for k in runs):
         cmp += ["current:current1b", "current1b:frontier", "current1b50M:current"]
-    sh([sys.executable, "scripts/e7_stats.py", "--runs", out, "--out", a.root / "zeroshot",
+    if any(k.startswith("e7_complete") for k in runs):
+        cmp += ["current:e7_complete", "frontier:e7_complete", "compromise:e7_complete",
+                "current1b:e7_complete", "e7_complete50M:e7_complete", "e7_complete200M:e7_complete",
+                "e7_complete500M:e7_complete", "current:e7_complete50M"]
+    sh([sys.executable, "scripts/e7_stats.py", "--runs", out, "--out", zs,
         "--suites", SUITES, "--compare", ",".join(cmp)], a.dry_run)
     if not a.dry_run:
-        dst = POLICY / "results" / "frontier"
-        shutil.copytree(a.root / "zeroshot", dst, dirs_exist_ok=True)
+        dst = POLICY / "results" / ("frontier" if a.eval_variant == "filter" else "frontier_est_ema")
+        shutil.copytree(zs, dst, dirs_exist_ok=True)
         for r in (a.root / "runs").glob("*_seed*"):
             for f in ("log.csv", "val.csv", "args.json", "config.json"):
                 if (r / f).exists():
@@ -183,7 +207,8 @@ def step_eval(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--step", required=True,
-                    choices=["setup", "pilot", "frontier", "compromise", "current1b", "eval", "all"])
+                    choices=["setup", "pilot", "frontier", "compromise", "current1b", "e7_complete",
+                             "eval", "all"])
     ap.add_argument("--root", type=Path, default=Path("/root/autodl-tmp/frontier"))
     ap.add_argument("--seeds", default="0,1,2")
     ap.add_argument("--bank", type=int, default=50000)
@@ -192,6 +217,8 @@ def main(argv=None):
     ap.add_argument("--eval-workers", type=int, default=16)
     ap.add_argument("--wm-chunk", type=float, default=None,
                     help="current1b: train_ippo.py --wm-chunk (speed only; pick it from the pilot)")
+    ap.add_argument("--eval-variant", choices=["filter", "est_ema"], default="filter",
+                    help="eval: filter 0.3 as is, or filter 0.3 + est_ema for every arm")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     steps = ["setup", "pilot", "frontier", "compromise", "eval"] if a.step == "all" else [a.step]
@@ -200,7 +227,7 @@ def main(argv=None):
             step_setup(a)
         elif s == "pilot":
             step_pilot(a)
-        elif s in ("frontier", "compromise", "current1b"):
+        elif s in ("frontier", "compromise", "current1b", "e7_complete"):
             step_train(a, s)
         else:
             step_eval(a)

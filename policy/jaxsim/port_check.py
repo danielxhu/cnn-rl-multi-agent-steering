@@ -16,6 +16,8 @@ number of mismatching episodes; exits non-zero on a float64 mismatch.
     python jaxsim/port_check.py --n 500 --wallmap               # E7 wall memory (jaxsim/wallmap.py)
     python jaxsim/port_check.py --n 500 --wallmap --exit-rule orbit
     python jaxsim/port_check.py --n 500 --wallmap --f32
+    python jaxsim/port_check.py --n 200 --wallmap --visit 2 --shield 0.3 --shield-motion est_ema \
+        --policy <e7_map params .npz>                         # E7 complete (DESIGN_E7_COMPLETE.md)
 
 ``--wallmap``: the same scenes and simulators, plus ``wallmap.WallMemory``
 (numpy) beside ``jaxsim.wallmap`` on the 50-number observation. Actions
@@ -26,6 +28,13 @@ bearing column [48] (locked exit); per agent and episode: exit switches
 and the final locked exit. A column pair counts as a mismatch when the
 directions differ by more than 1e-3; each one is listed with its cause
 (``--explain``).
+
+``--visit W``: visit cost on both sides (``wallmap_visit``). ``--shield M``:
+the numpy ``Shield`` (margin M, ``--shield-motion``) and ``jaxsim/shield.py``
+filter the same actions with their own observation and state; per active
+agent-step the filtered actions and the edited flag are compared (a mismatch:
+an action differs by more than 1e-6, or the flag differs). Both simulators
+then take the numpy filtered actions, so one mismatch does not cascade.
 """
 from __future__ import annotations
 
@@ -65,6 +74,9 @@ def main(argv=None):
                     help="--wallmap: actions from these 52-input weights (torch layout .npz, e.g. "
                          "an e7_map checkpoint) on the numpy side's observation, plus --noise; "
                          "long realistic episodes with exit switches")
+    ap.add_argument("--visit", type=float, default=0.0, help="--wallmap: visit cost W")
+    ap.add_argument("--shield", type=float, default=None, help="--wallmap: check the filter too")
+    ap.add_argument("--shield-motion", choices=["none", "est", "est_ema"], default="none")
     a = ap.parse_args(argv)
     if a.wallmap:
         return check_wallmap(a)
@@ -147,8 +159,16 @@ def check_wallmap(a):
 
     cfg = replace(Config(), progress_metric="geodesic", timeout_penalty=25.0)
     P = J.params(cfg)
-    WP = JW.wm_params(cfg, a.every, a.exit_rule)
-    ec = EnvConfig(wallmap="on", wallmap_every=a.every)
+    WP = JW.wm_params(cfg, a.every, a.exit_rule, visit=a.visit)
+    ec = EnvConfig(wallmap="on", wallmap_every=a.every, wallmap_visit=a.visit)
+    SH = a.shield is not None
+    if SH:
+        from jaxsim import shield as JS
+        from shield import Shield
+        SP = JS.shield_params(cfg, a.shield, a.shield_motion)
+        sh_resetj = jax.jit(lambda st: JS.reset(SP, st))
+        sh_applyj = jax.jit(lambda st, ss, o, act: JS.apply(
+            SP, st, ss, o.astype(jnp.float32).astype(o.dtype), act))   # float32 obs, as numpy
     f = np.float32 if a.f32 else np.float64
     stepj = jax.jit(lambda lv, st, act: J.step(P, lv, st, act))
     obsj = jax.jit(lambda lv, st: J.observe(P, lv, st))
@@ -171,7 +191,9 @@ def check_wallmap(a):
         Hp = int(wts["actor_body.fc1.weight"].shape[0])
         pol = jax.jit(lambda o, h, fi: net.step(wts, o, h, fi))
     cnt = dict(steps=0, rows=0, dir_bad=0, bear_bad=0, sw_bad=0, tgt_bad=0, agents=0, multi=0,
-               switches_np=0, switches_j=0, diverged=0, fields=0)
+               switches_np=0, switches_j=0, diverged=0, fields=0, sh_rows=0, sh_edit_np=0,
+               sh_edit_j=0, sh_flag_bad=0, sh_act_bad=0)
+    worst_sh = 0.0
     worst = dict(extra=0.0, bear=0.0)
     sweeps = []
     examples = []
@@ -198,6 +220,10 @@ def check_wallmap(a):
         wj = resetj(lv, st)
         o_np = s.observe()
         o_j = obsj(lv, st)
+        if SH:
+            shn = Shield(None, cfg, a.shield, agent_motion=a.shield_motion)
+            shn.begin(s)
+            ssj = sh_resetj(st)
         cnt["agents"] += n
         if pol is not None:
             hpol = net.initial_state(n, Hp)
@@ -232,6 +258,22 @@ def check_wallmap(a):
                 dang = np.arctan2(out_np[:, 51], out_np[:, 50])
                 act[:n, 0] = np.clip(dang / cfg.max_turn + rng.normal(0, a.noise, n), -1, 1)
                 act[:n, 1] = rng.uniform(0.2, a.speed, n)
+            if SH:
+                a_np, ed_np = shn.filter(s, o_np, act[:n])
+                a_j, ed_j, ssj = sh_applyj(st, ssj, o_j, jnp.asarray(act, f))
+                a_j, ed_j = np.asarray(a_j)[:n], np.asarray(ed_j)[:n]
+                dd = np.abs(a_np - a_j).max(1)
+                cnt["sh_rows"] += int(act_.sum())
+                cnt["sh_edit_np"] += int(ed_np.sum())
+                cnt["sh_edit_j"] += int(ed_j.sum())
+                cnt["sh_flag_bad"] += int((ed_np != ed_j).sum())
+                cnt["sh_act_bad"] += int((dd[act_] > 1e-6).sum())
+                worst_sh = max(worst_sh, float(dd[act_].max(initial=0)))
+                if (dd[act_] > 1e-6).any() and len(examples) < a.explain:
+                    i = int(np.flatnonzero(act_ & (dd > 1e-6))[0])
+                    examples.append(f"filter scene {k} step {s.steps} agent {i}: np {a_np[i]} "
+                                    f"jax {a_j[i]} want {act[i]} edited {ed_np[i]}/{ed_j[i]}")
+                act[:n] = a_np
             o_np, _, _ = s.step(act[:n])
             st, o_j, _ = stepj(lv, st, jnp.asarray(act, f))
             if not np.array_equal(s.active, np.asarray(st.active)[:n]):
@@ -256,9 +298,15 @@ def check_wallmap(a):
           f"different switch count {cnt['sw_bad']}, different final exit {cnt['tgt_bad']}")
     print(f"  simulator divergence (episodes cut short) {cnt['diverged']}; height fields computed "
           f"(JAX) {sum(sweeps)}")
+    if SH:
+        print(f"  filter (margin {a.shield}, {a.shield_motion}): {cnt['sh_rows']} agent-steps, edited "
+              f"numpy {cnt['sh_edit_np']} jax {cnt['sh_edit_j']}; edited-flag mismatches "
+              f"{cnt['sh_flag_bad']}, action mismatches > 1e-6 {cnt['sh_act_bad']} "
+              f"(worst {worst_sh:.2e})")
     for e in examples:
         print("   ", e)
-    bad = cnt["dir_bad"] + cnt["bear_bad"] + cnt["sw_bad"] + cnt["tgt_bad"] + cnt["diverged"]
+    bad = cnt["dir_bad"] + cnt["bear_bad"] + cnt["sw_bad"] + cnt["tgt_bad"] + cnt["diverged"] + \
+        cnt["sh_flag_bad"] + cnt["sh_act_bad"]
     if not a.f32 and bad:
         sys.exit(1)
 

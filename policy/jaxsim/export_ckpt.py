@@ -8,7 +8,11 @@ map) with a GRU of the trained width, or, for weights trained with
 with the run's ``wallmap_every`` (``args.json``, default 4), so
 ``evaluate.py`` / ``zeroshot_eval.py`` rebuild the numpy wall memory
 (``--exit-rule orbit`` works as for the torch e7_map checkpoints); reward = the training reward
-(geodesic progress, timeout 25); ``iteration`` / ``agent_steps`` from
+(geodesic progress, timeout 25). Weights trained with ``--wallmap-visit`` /
+``--shield`` (``--recipe e7_complete``) carry ``wallmap_visit``, ``shield``,
+``shield_penalty`` and ``shield_motion`` from ``args.json`` into the
+``EnvConfig``, so evaluation always runs the trained filter (with its
+neighbour-motion rule) and visit cost (``evaluate.trained_shield``); ``iteration`` / ``agent_steps`` from
 ``args.json`` / ``log.csv`` next to the weights when present.
 """
 from __future__ import annotations
@@ -37,12 +41,17 @@ def export(src: Path, dst: Path):
     H, D = (int(x) for x in w["actor_body.fc1.weight"].shape)
     if D not in (50, 52):
         raise ValueError(f"input width {D}: expected 50 (no wall map) or 52 (wall map)")
-    every = 4
+    ra = {}
     args = src.parent / "args.json"
     if args.exists():
-        every = int(json.loads(args.read_text()).get("wallmap_every", 4))
+        ra = json.loads(args.read_text())
     env = EnvConfig(memory="gru", goal_obs="bearing", wallmap="on" if D == 52 else "off",
-                    wallmap_every=every)
+                    wallmap_every=int(ra.get("wallmap_every", 4)),
+                    wallmap_visit=float(ra.get("wallmap_visit", 0.0)) if D == 52 else 0.0,
+                    shield=float(ra.get("shield", -1.0)),
+                    shield_penalty=float(ra.get("shield_penalty", 0.0)),
+                    shield_motion=ra.get("shield_motion", "none") if float(ra.get("shield", -1.0)) >= 0
+                    else "none")
     cfg = RunConfig(env=env, net=NetConfig(memory="gru", hidden=H),
                     reward={"timeout_penalty": 25.0, "progress_metric": "geodesic"})
     model = ActorCritic(D, cfg.net)
@@ -57,7 +66,8 @@ def export(src: Path, dst: Path):
     torch.save({"model": {k: v.cpu() for k, v in model.state_dict().items()},
                 "config": cfg.to_dict(Config()), "iteration": it, "agent_steps": steps,
                 "val": {}, "source": str(src)}, dst)
-    print(f"{src} -> {dst} (hidden {H}, wallmap {env.wallmap})")
+    print(f"{src} -> {dst} (hidden {H}, wallmap {env.wallmap}, visit {env.wallmap_visit}, "
+          f"shield {env.shield}, motion {env.shield_motion})")
 
 
 if __name__ == "__main__":
