@@ -1,8 +1,10 @@
 # E7 complete in JAX — design, port check, speed, HyPER launch
 
 Status: implemented 12–13 Dec 2026 on branch `claude/jovial-tharp-286ed6`
-(not merged, not pushed). Port check passes in float64 (§3). GPU speed:
-measured by the pilot (§5), not here. Replaces the planned plain
+(not merged, not pushed). Port check passes in float64 (§3); Mac sanity run
+of 3 M steps learns and evaluates end to end (§4.1). GPU speed: not measured
+(no cluster access from here); estimate and the pilot in §4–5. One rule
+change to the filter with est_ema (§2.3). Replaces the planned plain
 `current1b` arm (DESIGN_JAX_E7.md), whose code stays.
 
 ## 1. What the arm is
@@ -232,7 +234,7 @@ frontier arm; `policy/data/suites/{test4,novel,crowd4,...,crowd16}` present.
 ```bash
 cd ~/research/policy
 DRY=1 bash scripts/hyper/submit_e7_complete.sh       # print every sbatch line, submit nothing
-PILOT=1 bash scripts/hyper/submit_e7_complete.sh     # optional, 2 h: bench + 20 M steps
+PILOT=1 bash scripts/hyper/submit_e7_complete.sh     # optional, 2 h: bench + 20 M steps (do it 14-15 Dec if possible)
 bash scripts/hyper/submit_e7_complete.sh             # the whole unattended chain
 ```
 
@@ -263,6 +265,12 @@ The chain:
    `~/research/policy/results/e7_complete/`.
 
 Every job ends with a mail (END / FAIL) to daniel.hu2@emory.edu.
+
+Pilot output (`logs/e7c_pilot_<job>.out`): the bench lines (`wallmap on,
+chunk c` = e7_map, `e7_complete ... chunk c`) give the GPU slowdown and the
+best chunk: then `WM_CHUNK=<best> bash scripts/hyper/submit_e7_complete.sh`.
+`steps/s` and `peak GPU … GB` follow at every validation line. 1 B takes
+1e9 / (steps/s) s; if that is > 96 h, use `STEPS=5e8` or `CHAIN=12`.
 
 ## 6. If something fails
 

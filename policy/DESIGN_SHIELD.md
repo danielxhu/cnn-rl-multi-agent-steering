@@ -132,6 +132,12 @@ kept. Estimate errors (all seeds; `results/agent_predict/filter_est_est_ema.json
 The estimate is as good as the privileged one: agent crashes fall from
 0.58 / 2.12 to 0.08 / 0.72 (-86 % / -66 %), success +0.5 / +1.2. Probably
 slightly better than `cv` because the ray points are kept and the estimated
-disks err on the large side. Caveats: own pose is the true pose (as in the
+disks err on the large side.
+
+`est` / `est_ema` are now options of `shield.py` (`agent_motion`, 13 Dec;
+DESIGN_E7_COMPLETE.md §2). There, the static and agent points have separate
+clearance levels: with one joint set (the rule measured above) an agent
+inside a neighbour's ring was let as close to walls as to the ring (static
+crashes 0.01–0.03 % above); split, 0.00 % with success unchanged (seed 0). Caveats: own pose is the true pose (as in the
 filter itself), the rays have no noise, 3 seeds without CIs (crash counts are
 small on test4). Candidate default for the filter: `est_ema`.
