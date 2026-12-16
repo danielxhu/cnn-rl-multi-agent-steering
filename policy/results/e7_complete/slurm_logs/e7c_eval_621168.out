@@ -1,0 +1,259 @@
+== eval (est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python jaxsim/export_ckpt.py /scratch/dxhu2/frontier/runs/e7_complete_seed0/params_best.npz /scratch/dxhu2/frontier/models/e7_complete_seed0/ckpt_best.pt
+/scratch/dxhu2/frontier/runs/e7_complete_seed0/params_best.npz -> /scratch/dxhu2/frontier/models/e7_complete_seed0/ckpt_best.pt (hidden 128, wallmap on, visit 2.0, shield 0.3, motion est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python jaxsim/export_ckpt.py /scratch/dxhu2/frontier/runs/e7_complete_seed0/params_50000000.npz /scratch/dxhu2/frontier/models/e7_complete50M_seed0/ckpt_best.pt
+/scratch/dxhu2/frontier/runs/e7_complete_seed0/params_50000000.npz -> /scratch/dxhu2/frontier/models/e7_complete50M_seed0/ckpt_best.pt (hidden 128, wallmap on, visit 2.0, shield 0.3, motion est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python jaxsim/export_ckpt.py /scratch/dxhu2/frontier/runs/e7_complete_seed0/params_200000000.npz /scratch/dxhu2/frontier/models/e7_complete200M_seed0/ckpt_best.pt
+/scratch/dxhu2/frontier/runs/e7_complete_seed0/params_200000000.npz -> /scratch/dxhu2/frontier/models/e7_complete200M_seed0/ckpt_best.pt (hidden 128, wallmap on, visit 2.0, shield 0.3, motion est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python jaxsim/export_ckpt.py /scratch/dxhu2/frontier/runs/e7_complete_seed0/params_500000000.npz /scratch/dxhu2/frontier/models/e7_complete500M_seed0/ckpt_best.pt
+/scratch/dxhu2/frontier/runs/e7_complete_seed0/params_500000000.npz -> /scratch/dxhu2/frontier/models/e7_complete500M_seed0/ckpt_best.pt (hidden 128, wallmap on, visit 2.0, shield 0.3, motion est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python jaxsim/export_ckpt.py /scratch/dxhu2/frontier/runs/e7_complete_seed1/params_best.npz /scratch/dxhu2/frontier/models/e7_complete_seed1/ckpt_best.pt
+/scratch/dxhu2/frontier/runs/e7_complete_seed1/params_best.npz -> /scratch/dxhu2/frontier/models/e7_complete_seed1/ckpt_best.pt (hidden 128, wallmap on, visit 2.0, shield 0.3, motion est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python jaxsim/export_ckpt.py /scratch/dxhu2/frontier/runs/e7_complete_seed1/params_50000000.npz /scratch/dxhu2/frontier/models/e7_complete50M_seed1/ckpt_best.pt
+/scratch/dxhu2/frontier/runs/e7_complete_seed1/params_50000000.npz -> /scratch/dxhu2/frontier/models/e7_complete50M_seed1/ckpt_best.pt (hidden 128, wallmap on, visit 2.0, shield 0.3, motion est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python jaxsim/export_ckpt.py /scratch/dxhu2/frontier/runs/e7_complete_seed1/params_200000000.npz /scratch/dxhu2/frontier/models/e7_complete200M_seed1/ckpt_best.pt
+/scratch/dxhu2/frontier/runs/e7_complete_seed1/params_200000000.npz -> /scratch/dxhu2/frontier/models/e7_complete200M_seed1/ckpt_best.pt (hidden 128, wallmap on, visit 2.0, shield 0.3, motion est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python jaxsim/export_ckpt.py /scratch/dxhu2/frontier/runs/e7_complete_seed1/params_500000000.npz /scratch/dxhu2/frontier/models/e7_complete500M_seed1/ckpt_best.pt
+/scratch/dxhu2/frontier/runs/e7_complete_seed1/params_500000000.npz -> /scratch/dxhu2/frontier/models/e7_complete500M_seed1/ckpt_best.pt (hidden 128, wallmap on, visit 2.0, shield 0.3, motion est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python jaxsim/export_ckpt.py /scratch/dxhu2/frontier/runs/e7_complete_seed2/params_best.npz /scratch/dxhu2/frontier/models/e7_complete_seed2/ckpt_best.pt
+/scratch/dxhu2/frontier/runs/e7_complete_seed2/params_best.npz -> /scratch/dxhu2/frontier/models/e7_complete_seed2/ckpt_best.pt (hidden 128, wallmap on, visit 2.0, shield 0.3, motion est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python jaxsim/export_ckpt.py /scratch/dxhu2/frontier/runs/e7_complete_seed2/params_50000000.npz /scratch/dxhu2/frontier/models/e7_complete50M_seed2/ckpt_best.pt
+/scratch/dxhu2/frontier/runs/e7_complete_seed2/params_50000000.npz -> /scratch/dxhu2/frontier/models/e7_complete50M_seed2/ckpt_best.pt (hidden 128, wallmap on, visit 2.0, shield 0.3, motion est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python jaxsim/export_ckpt.py /scratch/dxhu2/frontier/runs/e7_complete_seed2/params_200000000.npz /scratch/dxhu2/frontier/models/e7_complete200M_seed2/ckpt_best.pt
+/scratch/dxhu2/frontier/runs/e7_complete_seed2/params_200000000.npz -> /scratch/dxhu2/frontier/models/e7_complete200M_seed2/ckpt_best.pt (hidden 128, wallmap on, visit 2.0, shield 0.3, motion est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python jaxsim/export_ckpt.py /scratch/dxhu2/frontier/runs/e7_complete_seed2/params_500000000.npz /scratch/dxhu2/frontier/models/e7_complete500M_seed2/ckpt_best.pt
+/scratch/dxhu2/frontier/runs/e7_complete_seed2/params_500000000.npz -> /scratch/dxhu2/frontier/models/e7_complete500M_seed2/ckpt_best.pt (hidden 128, wallmap on, visit 2.0, shield 0.3, motion est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /users/dxhu2/research/policy/models/e3_both_seed0/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e3_both_seed0.csv --workers 32
+test4: 1000 scenes, success 0.962
+novel: 500 scenes, success 0.890
+crowd4: 1000 scenes, success 0.971
+crowd8: 1000 scenes, success 0.967
+crowd12: 1000 scenes, success 0.964
+crowd16: 1000 scenes, success 0.957
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /users/dxhu2/research/policy/models/e7_map_seed0/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/current_seed0.csv --workers 32
+test4: 1000 scenes, success 0.990
+novel: 500 scenes, success 0.961
+crowd4: 1000 scenes, success 0.989
+crowd8: 1000 scenes, success 0.988
+crowd12: 1000 scenes, success 0.985
+crowd16: 1000 scenes, success 0.979
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/runs/compromise_seed0/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/compromise_seed0.csv --workers 32
+test4: 1000 scenes, success 0.962
+novel: 500 scenes, success 0.911
+crowd4: 1000 scenes, success 0.966
+crowd8: 1000 scenes, success 0.969
+crowd12: 1000 scenes, success 0.974
+crowd16: 1000 scenes, success 0.965
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/frontier_seed0/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/frontier_seed0.csv --workers 32
+test4: 1000 scenes, success 0.972
+novel: 500 scenes, success 0.863
+crowd4: 1000 scenes, success 0.973
+crowd8: 1000 scenes, success 0.975
+crowd12: 1000 scenes, success 0.963
+crowd16: 1000 scenes, success 0.953
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/frontier50M_seed0/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/frontier50M_seed0.csv --workers 32
+test4: 1000 scenes, success 0.753
+novel: 500 scenes, success 0.562
+crowd4: 1000 scenes, success 0.758
+crowd8: 1000 scenes, success 0.772
+crowd12: 1000 scenes, success 0.788
+crowd16: 1000 scenes, success 0.783
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/frontier200M_seed0/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/frontier200M_seed0.csv --workers 32
+test4: 1000 scenes, success 0.913
+novel: 500 scenes, success 0.765
+crowd4: 1000 scenes, success 0.920
+crowd8: 1000 scenes, success 0.932
+crowd12: 1000 scenes, success 0.928
+crowd16: 1000 scenes, success 0.922
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/frontier500M_seed0/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/frontier500M_seed0.csv --workers 32
+test4: 1000 scenes, success 0.971
+novel: 500 scenes, success 0.870
+crowd4: 1000 scenes, success 0.973
+crowd8: 1000 scenes, success 0.973
+crowd12: 1000 scenes, success 0.971
+crowd16: 1000 scenes, success 0.962
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/e7_complete_seed0/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e7_complete_seed0.csv --workers 32
+test4: 1000 scenes, success 0.989
+novel: 500 scenes, success 0.971
+crowd4: 1000 scenes, success 0.985
+crowd8: 1000 scenes, success 0.974
+crowd12: 1000 scenes, success 0.965
+crowd16: 1000 scenes, success 0.945
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/e7_complete50M_seed0/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e7_complete50M_seed0.csv --workers 32
+test4: 1000 scenes, success 0.973
+novel: 500 scenes, success 0.925
+crowd4: 1000 scenes, success 0.983
+crowd8: 1000 scenes, success 0.954
+crowd12: 1000 scenes, success 0.938
+crowd16: 1000 scenes, success 0.928
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/e7_complete200M_seed0/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e7_complete200M_seed0.csv --workers 32
+test4: 1000 scenes, success 0.987
+novel: 500 scenes, success 0.969
+crowd4: 1000 scenes, success 0.990
+crowd8: 1000 scenes, success 0.979
+crowd12: 1000 scenes, success 0.973
+crowd16: 1000 scenes, success 0.963
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/e7_complete500M_seed0/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e7_complete500M_seed0.csv --workers 32
+test4: 1000 scenes, success 0.988
+novel: 500 scenes, success 0.980
+crowd4: 1000 scenes, success 0.990
+crowd8: 1000 scenes, success 0.976
+crowd12: 1000 scenes, success 0.966
+crowd16: 1000 scenes, success 0.949
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /users/dxhu2/research/policy/models/e3_both_seed1/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e3_both_seed1.csv --workers 32
+test4: 1000 scenes, success 0.958
+novel: 500 scenes, success 0.845
+crowd4: 1000 scenes, success 0.961
+crowd8: 1000 scenes, success 0.964
+crowd12: 1000 scenes, success 0.954
+crowd16: 1000 scenes, success 0.948
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /users/dxhu2/research/policy/models/e7_map_seed1/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/current_seed1.csv --workers 32
+test4: 1000 scenes, success 0.962
+novel: 500 scenes, success 0.889
+crowd4: 1000 scenes, success 0.963
+crowd8: 1000 scenes, success 0.956
+crowd12: 1000 scenes, success 0.946
+crowd16: 1000 scenes, success 0.933
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/runs/compromise_seed1/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/compromise_seed1.csv --workers 32
+test4: 1000 scenes, success 0.956
+novel: 500 scenes, success 0.898
+crowd4: 1000 scenes, success 0.964
+crowd8: 1000 scenes, success 0.958
+crowd12: 1000 scenes, success 0.953
+crowd16: 1000 scenes, success 0.952
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/frontier_seed1/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/frontier_seed1.csv --workers 32
+test4: 1000 scenes, success 0.988
+novel: 500 scenes, success 0.924
+crowd4: 1000 scenes, success 0.987
+crowd8: 1000 scenes, success 0.985
+crowd12: 1000 scenes, success 0.983
+crowd16: 1000 scenes, success 0.977
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/frontier50M_seed1/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/frontier50M_seed1.csv --workers 32
+test4: 1000 scenes, success 0.792
+novel: 500 scenes, success 0.647
+crowd4: 1000 scenes, success 0.801
+crowd8: 1000 scenes, success 0.823
+crowd12: 1000 scenes, success 0.830
+crowd16: 1000 scenes, success 0.821
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/frontier200M_seed1/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/frontier200M_seed1.csv --workers 32
+test4: 1000 scenes, success 0.912
+novel: 500 scenes, success 0.756
+crowd4: 1000 scenes, success 0.908
+crowd8: 1000 scenes, success 0.919
+crowd12: 1000 scenes, success 0.918
+crowd16: 1000 scenes, success 0.910
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/frontier500M_seed1/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/frontier500M_seed1.csv --workers 32
+test4: 1000 scenes, success 0.975
+novel: 500 scenes, success 0.953
+crowd4: 1000 scenes, success 0.973
+crowd8: 1000 scenes, success 0.976
+crowd12: 1000 scenes, success 0.972
+crowd16: 1000 scenes, success 0.969
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/e7_complete_seed1/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e7_complete_seed1.csv --workers 32
+test4: 1000 scenes, success 0.989
+novel: 500 scenes, success 0.972
+crowd4: 1000 scenes, success 0.992
+crowd8: 1000 scenes, success 0.984
+crowd12: 1000 scenes, success 0.976
+crowd16: 1000 scenes, success 0.967
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/e7_complete50M_seed1/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e7_complete50M_seed1.csv --workers 32
+test4: 1000 scenes, success 0.974
+novel: 500 scenes, success 0.911
+crowd4: 1000 scenes, success 0.975
+crowd8: 1000 scenes, success 0.957
+crowd12: 1000 scenes, success 0.933
+crowd16: 1000 scenes, success 0.928
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/e7_complete200M_seed1/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e7_complete200M_seed1.csv --workers 32
+test4: 1000 scenes, success 0.989
+novel: 500 scenes, success 0.965
+crowd4: 1000 scenes, success 0.990
+crowd8: 1000 scenes, success 0.976
+crowd12: 1000 scenes, success 0.966
+crowd16: 1000 scenes, success 0.957
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/e7_complete500M_seed1/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e7_complete500M_seed1.csv --workers 32
+test4: 1000 scenes, success 0.986
+novel: 500 scenes, success 0.971
+crowd4: 1000 scenes, success 0.988
+crowd8: 1000 scenes, success 0.981
+crowd12: 1000 scenes, success 0.967
+crowd16: 1000 scenes, success 0.959
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /users/dxhu2/research/policy/models/e3_both_seed2/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e3_both_seed2.csv --workers 32
+test4: 1000 scenes, success 0.955
+novel: 500 scenes, success 0.865
+crowd4: 1000 scenes, success 0.957
+crowd8: 1000 scenes, success 0.956
+crowd12: 1000 scenes, success 0.951
+crowd16: 1000 scenes, success 0.943
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /users/dxhu2/research/policy/models/e7_map_seed2/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/current_seed2.csv --workers 32
+test4: 1000 scenes, success 0.981
+novel: 500 scenes, success 0.930
+crowd4: 1000 scenes, success 0.980
+crowd8: 1000 scenes, success 0.978
+crowd12: 1000 scenes, success 0.973
+crowd16: 1000 scenes, success 0.963
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/runs/compromise_seed2/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/compromise_seed2.csv --workers 32
+test4: 1000 scenes, success 0.956
+novel: 500 scenes, success 0.854
+crowd4: 1000 scenes, success 0.962
+crowd8: 1000 scenes, success 0.964
+crowd12: 1000 scenes, success 0.964
+crowd16: 1000 scenes, success 0.952
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/frontier_seed2/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/frontier_seed2.csv --workers 32
+test4: 1000 scenes, success 0.980
+novel: 500 scenes, success 0.902
+crowd4: 1000 scenes, success 0.977
+crowd8: 1000 scenes, success 0.983
+crowd12: 1000 scenes, success 0.977
+crowd16: 1000 scenes, success 0.970
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/frontier50M_seed2/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/frontier50M_seed2.csv --workers 32
+test4: 1000 scenes, success 0.711
+novel: 500 scenes, success 0.481
+crowd4: 1000 scenes, success 0.719
+crowd8: 1000 scenes, success 0.728
+crowd12: 1000 scenes, success 0.753
+crowd16: 1000 scenes, success 0.753
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/frontier200M_seed2/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/frontier200M_seed2.csv --workers 32
+test4: 1000 scenes, success 0.932
+novel: 500 scenes, success 0.788
+crowd4: 1000 scenes, success 0.930
+crowd8: 1000 scenes, success 0.929
+crowd12: 1000 scenes, success 0.925
+crowd16: 1000 scenes, success 0.915
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/frontier500M_seed2/ckpt_best.pt --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/frontier500M_seed2.csv --workers 32
+test4: 1000 scenes, success 0.961
+novel: 500 scenes, success 0.864
+crowd4: 1000 scenes, success 0.965
+crowd8: 1000 scenes, success 0.968
+crowd12: 1000 scenes, success 0.964
+crowd16: 1000 scenes, success 0.958
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/e7_complete_seed2/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e7_complete_seed2.csv --workers 32
+test4: 1000 scenes, success 0.995
+novel: 500 scenes, success 0.984
+crowd4: 1000 scenes, success 0.995
+crowd8: 1000 scenes, success 0.985
+crowd12: 1000 scenes, success 0.979
+crowd16: 1000 scenes, success 0.974
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/e7_complete50M_seed2/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e7_complete50M_seed2.csv --workers 32
+test4: 1000 scenes, success 0.979
+novel: 500 scenes, success 0.906
+crowd4: 1000 scenes, success 0.980
+crowd8: 1000 scenes, success 0.958
+crowd12: 1000 scenes, success 0.941
+crowd16: 1000 scenes, success 0.926
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/e7_complete200M_seed2/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e7_complete200M_seed2.csv --workers 32
+test4: 1000 scenes, success 0.990
+novel: 500 scenes, success 0.978
+crowd4: 1000 scenes, success 0.991
+crowd8: 1000 scenes, success 0.975
+crowd12: 1000 scenes, success 0.968
+crowd16: 1000 scenes, success 0.951
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/zeroshot_eval.py --model /scratch/dxhu2/frontier/models/e7_complete500M_seed2/ckpt_best.pt --exit-rule orbit --shield 0.3 --shield-motion est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --data-root /users/dxhu2/research/policy/data/suites --out /scratch/dxhu2/frontier/zeroshot_est_ema/runs/e7_complete500M_seed2.csv --workers 32
+test4: 1000 scenes, success 0.993
+novel: 500 scenes, success 0.981
+crowd4: 1000 scenes, success 0.992
+crowd8: 1000 scenes, success 0.986
+crowd12: 1000 scenes, success 0.978
+crowd16: 1000 scenes, success 0.965
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/e7_stats.py --runs /scratch/dxhu2/frontier/zeroshot_est_ema/runs --out /scratch/dxhu2/frontier/zeroshot_est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --compare e3_both:compromise,current:compromise,current:frontier,compromise:frontier,current:frontier50M,frontier50M:frontier,current:e7_complete,frontier:e7_complete,compromise:e7_complete,current1b:e7_complete,e7_complete50M:e7_complete,e7_complete200M:e7_complete,e7_complete500M:e7_complete,current:e7_complete50M
+/scratch/dxhu2/frontier/zeroshot_est_ema/table_stats.md
+  results -> /users/dxhu2/research/policy/results/frontier_est_ema

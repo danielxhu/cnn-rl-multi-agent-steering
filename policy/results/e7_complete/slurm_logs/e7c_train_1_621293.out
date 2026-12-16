@@ -1,0 +1,46 @@
+== e7_complete
+  $ /users/dxhu2/.conda/envs/jaxgpu/bin/python jaxsim/train_ippo.py --bank /scratch/dxhu2/frontier/jaxbank/train.npz --val-bank /scratch/dxhu2/frontier/jaxbank/val.npz --out /scratch/dxhu2/frontier/runs/e7_complete_seed1 --seed 1 --total-steps 1000000000 --envs 2048 --save-at 50000000,200000000,500000000 --recipe e7_complete --wm-chunk 0.05
+/users/dxhu2/.conda/envs/jaxgpu/lib/python3.11/site-packages/jax/_src/interpreters/mlir.py:1233: UserWarning: A large amount of constants were captured during lowering (4.12GB total). If this is intentional, disable this warning by setting JAX_CAPTURED_CONSTANTS_WARN_BYTES=-1. To obtain a report of where these constants were encountered, set JAX_CAPTURED_CONSTANTS_REPORT_FRAMES=-1.
+  warnings.warn(message)
+update 25  2.15e+07 steps  157652 steps/s  val success 0.905 (best 0.905)  peak GPU 12.7 GB
+update 50  4.52e+07 steps  159720 steps/s  val success 0.964 (best 0.964)  peak GPU 12.7 GB
+update 75  6.91e+07 steps  158666 steps/s  val success 0.971 (best 0.971)  peak GPU 12.7 GB
+update 100  9.3e+07 steps  161966 steps/s  val success 0.972 (best 0.972)  peak GPU 12.8 GB
+update 125  1.17e+08 steps  161286 steps/s  val success 0.982 (best 0.982)  peak GPU 12.8 GB
+update 150  1.41e+08 steps  150622 steps/s  val success 0.983 (best 0.983)  peak GPU 12.8 GB
+update 175  1.64e+08 steps  160280 steps/s  val success 0.982 (best 0.983)  peak GPU 12.8 GB
+update 200  1.88e+08 steps  165197 steps/s  val success 0.980 (best 0.983)  peak GPU 12.8 GB
+update 225  2.12e+08 steps  160273 steps/s  val success 0.982 (best 0.983)  peak GPU 12.8 GB
+update 250  2.36e+08 steps  162161 steps/s  val success 0.985 (best 0.985)  peak GPU 12.8 GB
+update 275  2.6e+08 steps  157307 steps/s  val success 0.983 (best 0.985)  peak GPU 12.8 GB
+update 300  2.84e+08 steps  163534 steps/s  val success 0.985 (best 0.985)  peak GPU 12.8 GB
+update 325  3.08e+08 steps  162522 steps/s  val success 0.990 (best 0.990)  peak GPU 12.8 GB
+update 350  3.32e+08 steps  160412 steps/s  val success 0.992 (best 0.992)  peak GPU 12.8 GB
+update 375  3.56e+08 steps  162482 steps/s  val success 0.988 (best 0.992)  peak GPU 12.8 GB
+update 400  3.8e+08 steps  156210 steps/s  val success 0.989 (best 0.992)  peak GPU 12.8 GB
+update 425  4.04e+08 steps  165307 steps/s  val success 0.987 (best 0.992)  peak GPU 12.8 GB
+update 450  4.28e+08 steps  154436 steps/s  val success 0.987 (best 0.992)  peak GPU 12.8 GB
+update 475  4.51e+08 steps  157684 steps/s  val success 0.992 (best 0.992)  peak GPU 12.8 GB
+update 500  4.76e+08 steps  162889 steps/s  val success 0.984 (best 0.992)  peak GPU 12.8 GB
+update 525  5e+08 steps  163951 steps/s  val success 0.983 (best 0.992)  peak GPU 12.8 GB
+update 550  5.24e+08 steps  161955 steps/s  val success 0.986 (best 0.992)  peak GPU 12.8 GB
+update 575  5.47e+08 steps  160656 steps/s  val success 0.984 (best 0.992)  peak GPU 12.8 GB
+update 600  5.72e+08 steps  163268 steps/s  val success 0.987 (best 0.992)  peak GPU 12.8 GB
+update 625  5.96e+08 steps  164938 steps/s  val success 0.987 (best 0.992)  peak GPU 12.8 GB
+update 650  6.2e+08 steps  161963 steps/s  val success 0.988 (best 0.992)  peak GPU 12.8 GB
+update 675  6.44e+08 steps  162939 steps/s  val success 0.986 (best 0.992)  peak GPU 12.8 GB
+update 700  6.68e+08 steps  162790 steps/s  val success 0.988 (best 0.992)  peak GPU 12.8 GB
+update 725  6.92e+08 steps  160895 steps/s  val success 0.986 (best 0.992)  peak GPU 12.8 GB
+update 750  7.16e+08 steps  159789 steps/s  val success 0.988 (best 0.992)  peak GPU 12.8 GB
+update 775  7.4e+08 steps  163508 steps/s  val success 0.982 (best 0.992)  peak GPU 12.8 GB
+update 800  7.64e+08 steps  164970 steps/s  val success 0.982 (best 0.992)  peak GPU 12.8 GB
+update 825  7.88e+08 steps  161738 steps/s  val success 0.986 (best 0.992)  peak GPU 12.8 GB
+update 850  8.12e+08 steps  163033 steps/s  val success 0.985 (best 0.992)  peak GPU 12.8 GB
+update 875  8.36e+08 steps  164874 steps/s  val success 0.986 (best 0.992)  peak GPU 12.8 GB
+update 900  8.6e+08 steps  159995 steps/s  val success 0.988 (best 0.992)  peak GPU 12.8 GB
+update 925  8.84e+08 steps  158951 steps/s  val success 0.985 (best 0.992)  peak GPU 12.8 GB
+update 950  9.08e+08 steps  164674 steps/s  val success 0.985 (best 0.992)  peak GPU 12.8 GB
+update 975  9.32e+08 steps  163525 steps/s  val success 0.989 (best 0.992)  peak GPU 12.8 GB
+update 1000  9.57e+08 steps  167138 steps/s  val success 0.988 (best 0.992)  peak GPU 12.8 GB
+update 1025  9.81e+08 steps  162013 steps/s  val success 0.986 (best 0.992)  peak GPU 12.8 GB
+update 1045  1e+09 steps  162252 steps/s  val success 0.986 (best 0.992)  peak GPU 12.8 GB

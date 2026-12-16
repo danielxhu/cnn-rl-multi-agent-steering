@@ -1,0 +1,4 @@
+== eval (est_ema)
+  $ /users/dxhu2/.conda/envs/research/bin/python scripts/e7_stats.py --runs /scratch/dxhu2/frontier/zeroshot_est_ema/runs --out /scratch/dxhu2/frontier/zeroshot_est_ema --suites test4,novel,crowd4,crowd8,crowd12,crowd16 --compare e3_both:compromise,current:compromise,current:frontier,compromise:frontier,current:frontier50M,frontier50M:frontier,current:e7_complete,frontier:e7_complete,compromise:e7_complete,current1b:e7_complete,e7_complete50M:e7_complete,e7_complete200M:e7_complete,e7_complete500M:e7_complete,current:e7_complete50M
+/scratch/dxhu2/frontier/zeroshot_est_ema/table_stats.md
+  results -> /users/dxhu2/research/policy/results/frontier_est_ema
