@@ -30,7 +30,7 @@ The symbolic search and the learned policy can be run on the same scenarios with
 | 7 | Synchronous simulation | actions → trajectories |
 | 8 | Path rendering | trajectories → paths drawn over the scene |
 
-Generality comes from the observation. Each agent casts 16 rays spread evenly over its field of view (220°, range 22 in a 100 × 100 world) and reads the nearest hit separately for three entity categories: obstacles, walls and other agents. That gives 48 numbers; goal bearing and the agent's own speed complete the 50. There is no goal distance, no map and no absolute position, so a corridor is just a set of near readings in the same format as any other layout. Rays, not full sectors: beyond about 17 units another agent can fall between two rays and go unseen. All agents share one policy and step synchronously.
+Generality comes from the observation. Each agent casts 16 rays spread evenly over its field of view (220°, range 22 in a 100 × 100 world) and reads the nearest hit separately for three entity categories: obstacles, walls and other agents. That gives 48 numbers; goal bearing and the agent's own speed complete the 50. With wall memory (E7), two more numbers give the downhill direction (52). There is no goal distance, no map and no absolute position, so a corridor is just a set of near readings in the same format as any other layout. Rays, not full sectors: beyond about 17 units another agent can fall between two rays and go unseen. All agents share one policy and step synchronously.
 
 ## Repository layout
 
@@ -38,7 +38,7 @@ Generality comes from the observation. Each agent casts 16 rays spread evenly ov
 |---|---|
 | [`sim/`](sim/) | Scene generator and multi-agent simulator: ten layout families, pixel-exact label maps, JSON ground truth, configuration-space validation. See [`sim/README.md`](sim/README.md). |
 | [`perception/`](perception/) | U-Net and geometry extraction trained on `sim/` output, hand-drawn input (current model: v7, `models/sketch7/`), and the design for further input types ([`DESIGN_INPUTS.md`](perception/DESIGN_INPUTS.md)). See [`perception/README.md`](perception/README.md). |
-| [`policy/`](policy/) | Multi-agent PPO, E2, E3 and E7 (wall memory) experiments, ORCA baseline, end-to-end demo. See [`policy/README.md`](policy/README.md). |
+| [`policy/`](policy/) | Multi-agent PPO, E2, E3 and E7 (wall memory) experiments, safety filter, ORCA baseline, end-to-end demo. JAX simulator and GPU training in [`policy/jaxsim/`](policy/jaxsim/); HyPER launch scripts in [`policy/scripts/hyper/`](policy/scripts/hyper/). See [`policy/README.md`](policy/README.md). |
 | [`pilot/`](pilot/) | Earlier end-to-end pilot (128 × 128, single agent). See [`pilot/README.md`](pilot/README.md). |
 | [`docs/`](docs/) | Proposal, [pending proposal revisions](docs/PROPOSAL_REVISIONS.md), [compute request](docs/COMPUTE_REQUEST.md), figures. |
 | [`requirements.txt`](requirements.txt) | Python dependencies. |
@@ -114,7 +114,50 @@ The gain (3.3 points) is about twice the sum of the seed standard deviations, so
   <br>
   <em>Same test scene, same starts. Left: <code>e3_both</code>, all four agents loop or crash at the entrance. Right: <code>e7_map</code>, all four reach the exit. More examples, including one where E7 does worse, are in <a href="policy/results/e7_gifs/"><code>policy/results/e7_gifs/</code></a>.</em>
 </p>
- These test scenes come from the same layout families the policy trained on; transfer to unseen layouts (E4) has not been measured yet.
+
+These test scenes come from the same layout families the policy trained on.
+
+### Safety filter, GPU training and a frontier comparison (Nov–Dec 2026)
+
+Three additions since E7:
+
+- **A safety filter.** It checks each action against the agent's own ray readings and replaces an unsafe action with the closest safe one ([`DESIGN_SHIELD.md`](policy/DESIGN_SHIELD.md)). With margin 0.3, wall crashes drop to 0.
+- **`est_ema`.** An option that lets the filter use a smoothed estimate of each neighbour's velocity, so it predicts where other agents will be.
+- **An orbit rule** for switching exits.
+
+The simulator was also ported to JAX ([`policy/jaxsim/`](policy/jaxsim/)). On one RTX PRO 6000 (Emory HyPER C3 cluster), PPO training runs at about 160,000 agent-steps per second, so a 1-billion-step run takes about 2 hours per seed.
+
+We compared three recipes, 3 seeds each:
+
+- **`current`**: `e7_map`, 50 M steps on the CPU simulator.
+- **`frontier`**: a larger GRU (256), trained 1 B steps with IPPO and SFL curricula. This is our port of the recipe, not the authors' code.
+- **`E7 complete`**: wall memory, a visit cost, the filter and `est_ema` inside training, and SFL, trained 1 B steps in JAX ([`DESIGN_E7_COMPLETE.md`](policy/DESIGN_E7_COMPLETE.md)).
+
+Every arm is evaluated with filter 0.3 and `est_ema`, so these numbers are not comparable with the unfiltered table above. Success in %, mean of 3 seeds ([full table](policy/results/frontier_est_ema/table_stats.md); two-level bootstrap, ✱ = 95% CI of the difference excludes 0):
+
+| Suite | `current` | `frontier` | **`E7 complete`** | vs `current` | vs `frontier` |
+|---|---|---|---|---|---|
+| `test4` (training layouts) | 97.8 | 98.0 | **99.1** | +1.3 | +1.1 ✱ |
+| `novel` (unseen layouts) | 92.7 | 89.6 | **97.5** | +4.9 ✱ | +7.9 ✱ |
+| `crowd4` | 97.7 | 97.9 | **99.1** | +1.4 ✱ | +1.2 ✱ |
+| `crowd8` | 97.4 | 98.1 | 98.1 | +0.7 | 0.0 |
+| `crowd12` | 96.8 | 97.5 | 97.3 | +0.5 | −0.1 |
+| `crowd16` | 95.8 | 96.7 | 96.2 | +0.4 | −0.5 |
+
+What the table shows:
+
+- `E7 complete` has the best success on training and unseen layouts.
+- It loops less than `current` and has higher throughput than `frontier` on every suite.
+- In crowds of 8 to 16 agents, all three are tied.
+- **Weakness: it collides with other agents more.** Its agent-crash rate is 0.5–3.0%, against 0.1–0.7% for the other two.
+  - Our guess is that training with no penalty for filter edits teaches the policy to leave avoidance to the filter.
+  - A test with a penalty of 0.05 is queued.
+
+Because `frontier` is our own port, published methods are being reproduced from the authors' code and weights. The survey is in [`docs/FRONTIER_SOTA.md`](docs/FRONTIER_SOTA.md); the step-by-step plans are in [`BUILD_GUIDE_B.md`](policy/BUILD_GUIDE_B.md) and [`BUILD_GUIDE_C.md`](policy/BUILD_GUIDE_C.md). Those plans cover:
+
+- SFL on JaxNav, run in both directions: their method in our scenes, and ours on their benchmark.
+- Long et al. 2018, HEIGHT and RL-RVO-Nav.
+- TTC and social-force baselines.
 
 ### End to end
 
@@ -149,6 +192,10 @@ End-to-end evaluation: the policy acts inside the parsed scene, so perception er
 | ORCA baseline | Done | `orca_straight`, `orca_path` |
 | E4, layout transfer | Paused | Leave-one-layout-out; 4 of 10 folds, resumes on cluster compute |
 | E7, wall memory | Done | `e7_map` × 3 seeds, `e7_longgru` control; +3.3 points over `e3_both` |
+| Safety filter, `est_ema` | Done | Wall crashes 0; `est_ema` cuts agent crashes in evaluation |
+| JAX simulator and GPU training | Done | About 160k agent-steps/s; port checked against the CPU simulator |
+| `E7 complete` vs `frontier` | Done | Best success (`novel` 97.5%); more agent crashes; penalty test queued |
+| Published-method reproductions | In progress | Survey done; build guides written; code not yet written |
 | Floor plan and satellite input | Designed | [`DESIGN_INPUTS.md`](perception/DESIGN_INPUTS.md); not trained |
 | E5, E6 | Planned | |
 
